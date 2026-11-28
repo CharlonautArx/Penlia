@@ -45,10 +45,38 @@ def find(label, attempts=5):
         except (CalledProcessError, ElementTree.ParseError):
             continue
         for node in tree.iter('node'):
-            if label in (node.get('text'), node.get('content-desc')):
+            labels = [node.get(key, '').split(',')[0].split('，')[0].strip() for key in ('text', 'content-desc')]
+            if label in labels:
                 x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.attrib['bounds']))
-                return (str((x1 + x2) // 2), str((y1 + y2) // 2))
+                if x2 > x1 and y2 > y1:
+                    return (str((x1 + x2) // 2), str((y1 + y2) // 2))
     raise AssertionError(f'Missing Android control: {label}')
+
+
+def capture_launcher():
+    home = ('-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME')
+    launcher = shell('cmd', 'package', 'resolve-activity', '--brief', *home).splitlines()[-1].split('/')[0]
+    shell('am', 'force-stop', launcher)
+    shell('am', 'start', '-W', *home)
+    time.sleep(1)
+    height = int(re.findall(r'\d+x(\d+)', shell('wm', 'size'))[-1])
+    width = int(re.findall(r'(\d+)x\d+', shell('wm', 'size'))[-1])
+    for open_drawer in [('keyevent', 'KEYCODE_ALL_APPS'), ('swipe', str(width // 2), str(92 * height // 100),
+                         str(width // 2), str(height // 4), '450')]:
+        shell('input', 'keyevent', 'KEYCODE_HOME')
+        time.sleep(0.5)
+        shell('input', *open_drawer)
+        time.sleep(1)
+        try:
+            find('朋聊', attempts=2)
+        except AssertionError:
+            continue
+        screenshot('android-launcher.png')
+        record('PASS Android app drawer shows 朋聊 on a fresh installation')
+        return
+    screenshot('android-launcher-diagnostic.png')
+    record('FAIL Android launcher icon was not found')
+    raise AssertionError(f'No 朋聊 icon on the visible {launcher} launcher')
 
 
 def cold_start():
@@ -101,15 +129,7 @@ def main():
     shell('svc', 'data', 'disable')
     assert shell('settings', 'get', 'global', 'wifi_on') == '0'
     assert shell('settings', 'get', 'global', 'mobile_data') == '0'
-    shell('input', 'keyevent', 'KEYCODE_HOME')
-    time.sleep(1)
-    height = int(re.findall(r'\d+x(\d+)', shell('wm', 'size'))[-1])
-    width = int(re.findall(r'(\d+)x\d+', shell('wm', 'size'))[-1])
-    shell('input', 'swipe', str(width // 2), str(83 * height // 100),
-          str(width // 2), str(height // 4), '420')
-    find('朋聊')
-    screenshot('android-launcher.png')
-    record('PASS Android app drawer shows 朋聊 on a fresh installation')
+    capture_launcher()
 
     remote_video = '/sdcard/penlia-branding-start.mp4'
     with tempfile.TemporaryDirectory() as temp:

@@ -184,7 +184,8 @@ jobs:
             echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz' | sha256sum --check
             tar -xzf gitleaks.tar.gz gitleaks
           )
-          zip -j "$RUNNER_TEMP/branding-evidence.zip" evidence/*.png evidence/*.txt evidence/*.mp4
+          find evidence -maxdepth 1 -type f \( -name '*.png' -o -name '*.txt' -o -name '*.mp4' \) -print |
+            zip -j "$RUNNER_TEMP/branding-evidence.zip" -@
           python3 scripts/scan-release.py --config .gitleaks.toml --scanner "$RUNNER_TEMP/gitleaks" "$RUNNER_TEMP/branding-evidence.zip"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always() && steps.scan.outcome == 'success'
