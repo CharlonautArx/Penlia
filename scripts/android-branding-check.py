@@ -10,7 +10,7 @@ from xml.etree import ElementTree
 
 from PIL import Image, ImageChops, ImageOps, ImageStat
 
-apk, output = map(Path, sys.argv[1:])
+apk, output, baseline = map(Path, sys.argv[1:])
 output.mkdir(exist_ok=True)
 package = 'app.penlia.mobile.preview'
 activity = package + '/.MainActivity'
@@ -132,6 +132,15 @@ def main():
     find('玩乐')
     record(f'PASS demo entry and restored session without Wi-Fi or mobile data on Android API {shell("getprop", "ro.build.version.sdk")}')
     record(f'First cold start {first}ms. Restored cold starts {times}ms, median {statistics.median(times)}ms.')
+
+    adb('uninstall', package)
+    adb('install', str(baseline))
+    baseline_first = cold_start()
+    shell('input', 'tap', *find('直接进入'))
+    find('玩乐')
+    baseline_times = [cold_start() for _ in range(3)]
+    find('玩乐')
+    record(f'Baseline first cold start {baseline_first}ms. Restored cold starts {baseline_times}ms, median {statistics.median(baseline_times)}ms on the same emulator.')
 
 
 if __name__ == '__main__':
