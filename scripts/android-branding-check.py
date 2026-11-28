@@ -61,22 +61,23 @@ def capture_launcher():
     time.sleep(1)
     height = int(re.findall(r'\d+x(\d+)', shell('wm', 'size'))[-1])
     width = int(re.findall(r'(\d+)x\d+', shell('wm', 'size'))[-1])
-    for open_drawer in [('keyevent', 'KEYCODE_ALL_APPS'), ('swipe', str(width // 2), str(92 * height // 100),
-                         str(width // 2), str(height // 4), '450')]:
-        shell('input', 'keyevent', 'KEYCODE_HOME')
-        time.sleep(0.5)
-        shell('input', *open_drawer)
-        time.sleep(1)
+    x = str(width // 2)
+    shell('input', 'swipe', x, str(92 * height // 100), x, str(height // 4), '450')
+    time.sleep(1)
+    for _ in range(5):
         try:
-            find('朋聊', attempts=2)
+            find('朋聊', attempts=1)
         except AssertionError:
+            # Launcher3 sorts the Chinese label after its Latin system app names.
+            shell('input', 'swipe', x, str(81 * height // 100), x, str(37 * height // 100), '420')
+            time.sleep(0.6)
             continue
         screenshot('android-launcher.png')
         record('PASS Android app drawer shows 朋聊 on a fresh installation')
-        return
+        return True
     screenshot('android-launcher-diagnostic.png')
-    record('FAIL Android launcher icon was not found')
-    raise AssertionError(f'No 朋聊 icon on the visible {launcher} launcher')
+    record(f'FAIL Android launcher icon was not found on the visible {launcher} launcher')
+    return False
 
 
 def cold_start():
@@ -129,7 +130,7 @@ def main():
     shell('svc', 'data', 'disable')
     assert shell('settings', 'get', 'global', 'wifi_on') == '0'
     assert shell('settings', 'get', 'global', 'mobile_data') == '0'
-    capture_launcher()
+    launcher_ok = capture_launcher()
 
     remote_video = '/sdcard/penlia-branding-start.mp4'
     with tempfile.TemporaryDirectory() as temp:
@@ -161,6 +162,7 @@ def main():
     baseline_times = [cold_start() for _ in range(3)]
     find('玩乐')
     record(f'Baseline first cold start {baseline_first}ms. Restored cold starts {baseline_times}ms, median {statistics.median(baseline_times)}ms on the same emulator.')
+    assert launcher_ok, 'Launcher icon inspection failed'
 
 
 if __name__ == '__main__':
