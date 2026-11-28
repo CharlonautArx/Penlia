@@ -77,11 +77,13 @@ function messageDate(value: number) {
   return day + ' ' + date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-export function ChatBubble({ mine, first, last, author, avatar, children, onActions, bare }: {
+export function ChatBubble({ mine, first, last, author, avatar, children, onActions, bare, textMessage }: {
   mine: boolean; first: boolean; last: boolean; author?: string; avatar?: ReactNode;
-  bare?: boolean; children: ReactNode; onActions: (anchor?: { x: number; y: number }) => void;
+  bare?: boolean; textMessage: boolean; children: ReactNode; onActions: (anchor?: { x: number; y: number }) => void;
 }) {
   const wall = useWallpaperLabel();
+  const { scheme } = useAppearance();
+  const glassFill = mine ? (textMessage && scheme === 'light' ? ui.lightBlue : ui.blue) : ui.white;
   return <View style={[ui.messageRow, mine && ui.sentRow, first && ui.firstMessage]}>
     {!mine && <View style={ui.bubbleAvatar}>{first && avatar}</View>}
     <View style={[ui.messageContent, mine && ui.sentContent]}>
@@ -92,17 +94,14 @@ export function ChatBubble({ mine, first, last, author, avatar, children, onActi
         onAccessibilityAction={({ nativeEvent }) => { if (nativeEvent.actionName === 'longpress') onActions(); }}
         delayLongPress={380}
         style={({ pressed }) => [bare ? ui.bareBubble : [ui.bubble, mine ? ui.sent : ui.received,
-          !last && (mine ? ui.sentJoined : ui.receivedJoined), isLiquidGlass && (mine ? ui.blue : ui.white)], pressed && ui.pressedBubble]}>
+          !last && (mine ? ui.sentJoined : ui.receivedJoined), isLiquidGlass && glassFill], pressed && ui.pressedBubble]}>
         <ChatBubbleInk.Provider value={isLiquidGlass && !bare ? '#172A3A' : undefined}>{children}</ChatBubbleInk.Provider>
       </Pressable>
     </View>
   </View>;
 }
 
-export function MessageBody({ text, onLongPress }: { text: string; onLongPress?: MessageLongPress }) {
-  const ink = useChatBubbleInk();
-  const place = parsePlaceCard(text);
-  if (place) return <PlaceMessage value={place} onLongPress={onLongPress} />;
+function momentMessageLink(text: string) {
   const [caption, link, extra] = text.split('\n', 3);
   if (caption === momentShareCaption && link && extra === undefined) {
     const id = link.slice(-36);
@@ -112,15 +111,27 @@ export function MessageBody({ text, onLongPress }: { text: string; onLongPress?:
     };
     const ticket = matches(momentChatSharePath);
     if (/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id) && (ticket || matches(momentSharePath))) {
-      return <Pressable accessibilityRole="link" accessibilityLabel="查看分享的动态"
-        onLongPress={onLongPress} onPress={() => router.push({ pathname: ticket ? '/life/moment-share/[id]' : '/life/moment/[id]', params: { id } })}
-        style={({ pressed }) => [styles.row, ui.postLink, pressed && ui.pressedBubble]}>
-        <Icon name="images-outline" size={18} color={colors.accent} />
-        <Text style={[styles.strong, styles.grow, ui.linkText]}>查看分享的动态</Text>
-        <Icon name="chevron-forward" size={16} color={colors.accent} />
-      </Pressable>;
+      return { id, ticket };
     }
   }
+}
+
+export function isTextMessageBody(text: string) {
+  return !parsePlaceCard(text) && !momentMessageLink(text);
+}
+
+export function MessageBody({ text, onLongPress }: { text: string; onLongPress?: MessageLongPress }) {
+  const ink = useChatBubbleInk();
+  const place = parsePlaceCard(text);
+  if (place) return <PlaceMessage value={place} onLongPress={onLongPress} />;
+  const moment = momentMessageLink(text);
+  if (moment) return <Pressable accessibilityRole="link" accessibilityLabel="查看分享的动态"
+    onLongPress={onLongPress} onPress={() => router.push({ pathname: moment.ticket ? '/life/moment-share/[id]' : '/life/moment/[id]', params: { id: moment.id } })}
+    style={({ pressed }) => [styles.row, ui.postLink, pressed && ui.pressedBubble]}>
+    <Icon name="images-outline" size={18} color={colors.accent} />
+    <Text style={[styles.strong, styles.grow, ui.linkText]}>查看分享的动态</Text>
+    <Icon name="chevron-forward" size={16} color={colors.accent} />
+  </Pressable>;
   return <StickerText text={text} style={ink ? [styles.body, { color: ink }] : undefined} />;
 }
 
@@ -213,6 +224,7 @@ const ui = StyleSheet.create({
   sender: { ...type.caption, color: colors.muted, marginLeft: space.xxs, marginBottom: space.xxs },
   bubble: { maxWidth: '100%', borderRadius: radius.surface, gap: space.xxs, paddingVertical: space.xs, paddingHorizontal: space.sm },
   blue: { backgroundColor: '#6ECFF9' },
+  lightBlue: { backgroundColor: '#A1E4FD' },
   white: { backgroundColor: '#FFFFFF' },
   bareBubble: { maxWidth: '100%', gap: space.xxs },
   sent: { backgroundColor: colors.lavender, borderBottomRightRadius: radius.small },

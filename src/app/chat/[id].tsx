@@ -41,7 +41,7 @@ import { removeSpaceMedia, useLocalPhotoUri } from '../../features/space/media';
 import { imUserId, useIm } from '../../services/im';
 import { useSession } from '../../services/session';
 import { colors, radius, space, styles, touch } from '../../theme';
-import { ChatBubble, ChatTimestamp, MessageBody, MessageComposer, chatLayout, startsMessageBlock } from '../../features/chat/ui';
+import { ChatBubble, ChatTimestamp, MessageBody, MessageComposer, chatLayout, isTextMessageBody, startsMessageBlock } from '../../features/chat/ui';
 import { useConversationPreferences } from '../../features/chat/useConversationPreferences';
 import { ChatViewport } from '../../features/chat/Viewport';
 import { PeerChatFog } from '../../features/chat/PeerChatFog';
@@ -408,6 +408,7 @@ function Conversation({ person, initialDraft, chromeHeight }: { person: Relation
       toggle={() => report.selected ? report.toggle(message.id) : manage.toggle(message.id)}><View style={position === message.id && local.highlight}>
       {block && <ChatTimestamp value={message.timestamp} />}
       <ChatBubble bare={!!invitation || 'text' in message && isBuiltInStickerOnly(message.text) || 'kind' in message && message.kind === 'image' || !message.recordId && 'text' in message && !!parsePlaceCard(message.text)} mine={message.mine} first={first} last={last} onActions={(anchor) => manage.setMenu(managed(message), anchor)}
+        textMessage={'text' in message && !invitation && !message.recordId && !message.callRecord && isTextMessageBody(message.text)}
         avatar={<Pressable accessibilityRole="button" accessibilityLabel={'查看' + person.name + '的资料'} hitSlop={4}
           onPress={() => router.push({ pathname: '/person/[id]', params: { id: person.userId } })}>
           <Avatar userId={person.userId} name={person.name} source={demoPortrait(person.username)} size={31} />

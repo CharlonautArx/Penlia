@@ -257,6 +257,150 @@ def calls():
         screen('call-history-reopened')
 
 
+def inbox_controls():
+    labels = {'置顶', '标为未读', '标为已读', '取消置顶', '不显示'}
+    return labels.intersection({node.get('content-desc') for node in nodes()})
+
+
+def swipe_thread():
+    _, y = find('小满')
+    shell('input', 'swipe', '491', str(y), '115', str(y), '400')
+    find('不显示')
+
+
+def cycle_tabs():
+    positions = {label: find(label) for label in ('聊天', '好友', '玩乐', '动态', '我的')}
+    for label in ('动态', '聊天', '好友', '玩乐', '动态', '我的', '聊天', '动态', '聊天'):
+        x, y = positions[label]
+        shell('input', 'tap', str(x), str(y))
+        time.sleep(.14)
+    find('搜索会话')
+
+
+def verify_swipe():
+    assert not inbox_controls()
+    with record('tab-switches'):
+        cycle_tabs()
+        assert not inbox_controls()
+        swipe_thread()
+        screen('swipe-open')
+        tap('动态')
+        tap('聊天')
+        assert not inbox_controls()
+        screen('swipe-return-closed')
+        swipe_thread()
+        tap('置顶')
+        find('小满，置顶', prefix=True)
+        swipe_thread()
+        tap('标为未读')
+        find('小满，置顶，已标为未读', prefix=True)
+        swipe_thread()
+        tap('不显示')
+        assert not any(n.get('content-desc', '').startswith('小满，') for n in nodes())
+        tap('搜索会话')
+        shell('input', 'text', 'xiaoman')
+        tap('恢复显示')
+        find('小满')
+
+
+def pixels(name, colors):
+    screen(name)
+    with Image.open(OUT / (name + '.png')) as image:
+        counts = dict((rgb, total) for total, rgb in image.convert('RGB').crop((10, 150, 530, 1040)).getcolors(540 * 1200))
+    for color, threshold in colors:
+        assert counts.get(color, 0) >= threshold, f'{name}: {color} pixel count {counts.get(color, 0)}'
+
+
+def verify_light_colors():
+    route('chat/demo-xiaoman')
+    find('表情')
+    pixels('fixed-peer-light', [((241, 241, 241), 5000), ((161, 228, 253), 3000), ((255, 255, 255), 3000)])
+    route('group/preview-weekend')
+    find('周末去河边走走？')
+    tap('群消息', kind='android.widget.EditText')
+    shell('input', 'text', 'Release')
+    tap('发送')
+    find('Release')
+    shell('input', 'keyevent', '4')
+    time.sleep(.5)
+    pixels('fixed-group-light', [((241, 241, 241), 5000), ((161, 228, 253), 500), ((255, 255, 255), 1000)])
+
+
+def set_baseline_wallpaper():
+    wallpaper = OUT.parent / 'wallpaper-fixture.jpg'
+    Image.new('RGB', (700, 1500), '#C6A45A').save(wallpaper, quality=95)
+    location = '/sdcard/Pictures/Wallpaper-test.jpg'
+    adb('push', str(wallpaper), location)
+    shell('am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file://' + location)
+    route('chat-background?peer=demo-azhu&currentOnly=1')
+    tap('从手机相册选择')
+    for node in nodes():
+        if not node.get('resource-id', '').endswith(('/icon_thumbnail', '/thumbnail')):
+            continue
+        left, top, right, bottom = map(int, re.findall(r'\d+', node.attrib['bounds']))
+        if left < right and top < bottom:
+            shell('input', 'tap', str((left+right)//2), str((top+bottom)//2))
+            break
+    else:
+        raise AssertionError('Wallpaper test photo is missing from the system picker')
+    tap('完成', tries=6)
+    tap('应用到当前聊天', tries=6)
+    find('已应用到当前聊天。', tries=6)
+
+
+def verify_wallpaper():
+    route('chat/demo-azhu')
+    find('表情')
+    screen('custom-wallpaper-after-update')
+    with Image.open(OUT / 'custom-wallpaper-after-update.png') as image:
+        r, g, b = image.convert('RGB').getpixel((20, 650))
+        assert abs(r - 198) <= 4 and abs(g - 164) <= 4 and abs(b - 90) <= 4, (r, g, b)
+
+
+def dark_sample(name):
+    shell('cmd', 'uimode', 'night', 'yes')
+    shell('am', 'force-stop', PKG)
+    route('chat/demo-xiaoman')
+    find('表情')
+    pixels(name, [((20, 21, 26), 5000), ((110, 207, 249), 3000)])
+    shell('cmd', 'uimode', 'night', 'no')
+    shell('am', 'force-stop', PKG)
+
+
+def chat_review():
+    adb('install', '-r', 'chat-baseline/Penlia-x86_64.apk')
+    shell('wm', 'size', '540x1200')
+    shell('wm', 'density', '240')
+    shell('cmd', 'uimode', 'night', 'no')
+    shell('settings', 'put', 'global', 'hide_error_dialogs', '1')
+    shell('cmd', 'connectivity', 'airplane-mode', 'enable')
+    shell('svc', 'wifi', 'disable')
+    shell('am', 'force-stop', 'com.android.launcher3')
+    log(f'Android API {API}; airplane mode; 540x1200 / 240dpi')
+    log('Artifact SHA-256 ' + sha256(APK.read_bytes()).hexdigest())
+    check('baseline-cold-start', launch)
+    with record('baseline-tab-switches'):
+        check('baseline-tab-cycle', cycle_tabs)
+    route('chat/demo-xiaoman')
+    screen('baseline-peer-light')
+    check('baseline-dark-appearance', lambda: dark_sample('baseline-peer-dark'))
+    check('set-custom-wallpaper-on-baseline', set_baseline_wallpaper)
+    adb('install', '-r', str(APK))
+    check('fixed-cold-start', launch)
+    check('light-peer-and-group-exact-pixels', verify_light_colors)
+    check('custom-wallpaper-retained-on-upgrade', verify_wallpaper)
+    check('dark-appearance-retained', lambda: dark_sample('fixed-peer-dark'))
+    route('')
+    check('tab-cycle-swipe-and-three-actions', verify_swipe)
+    if errors:
+        raise SystemExit('Incomplete: ' + ', '.join(errors))
+
+
+if '--chat-colors' in sys.argv:
+    chat_review()
+    raise SystemExit(0)
+
+
 adb('install','-r',str(APK))
 adb('install','-r','approved/Penlia-x86_64.apk')
 adb('install','-r','original/Penlia-x86_64.apk')

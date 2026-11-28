@@ -48,6 +48,7 @@ export default function ChatsScreen() {
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const owner = useSharedValue<string | null>(null);
+  const swipeFocused = useSharedValue(false);
   const closeSwipe = useCallback(() => { owner.value = null; }, [owner]);
   const ownId = session?.user.id;
   const demo = useDemo();
@@ -60,6 +61,10 @@ export default function ChatsScreen() {
     void refresh();
     return closeSwipe;
   }, [refresh, closeSwipe]));
+  useFocusEffect(useCallback(() => {
+    swipeFocused.value = true;
+    return () => { swipeFocused.value = false; };
+  }, [swipeFocused]));
 
   useEffect(() => {
     if (!connection || !relationships || !ownId) return;
@@ -202,7 +207,7 @@ export default function ChatsScreen() {
                 <View style={styles.grow}>{row}</View>
                 <Button label="恢复显示" variant="quiet" disabled={busy} onPress={() => void act(thread, 'restore')} />
               </View>
-              : <ConversationSwipe key={person.userId} id={person.userId} owner={owner} pinned={pinned}
+              : <ConversationSwipe key={person.userId} id={person.userId} owner={owner} focused={swipeFocused} pinned={pinned}
                 unread={manualUnread || unread > 0} busy={busy} onAction={(action) => void act(thread, action)}>{row}</ConversationSwipe>;
           })}
           {preferences.loading || (!relationships && !friendsError) || (!demo && connection && !loaded && !listError)

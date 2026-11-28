@@ -22,7 +22,8 @@ export function ChatViewport({ children, floatingChrome, peer }: { children: Rea
   const target = useRef<ComponentRef<typeof BlurTargetView>>(null);
   const opaque = useOpaqueMaterial();
   const backdrop = useMemo(() => isLiquidGlass && picture && !opaque ? { target, opaque } : undefined, [picture, opaque]);
-  return <SafeAreaView style={[local.safe, floatingChrome && local.floating, scheme === 'light' && local.white]} edges={['top', 'left', 'right']}>
+  return <SafeAreaView style={[local.safe, floatingChrome && local.floating,
+    scheme === 'light' && (isLiquidGlass && !picture ? local.defaultBackdrop : local.white)]} edges={['top', 'left', 'right']}>
     <View style={[chatLayout.page, scheme === 'dark' && local.floating]}>
       {picture && (backdrop
         ? <BlurTargetView ref={target} pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -42,4 +43,5 @@ const local = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.panel },
   floating: { backgroundColor: colors.backdrop },
   white: { backgroundColor: '#FFFFFF' },
+  defaultBackdrop: { backgroundColor: '#F1F1F1' },
 });

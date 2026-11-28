@@ -34,7 +34,7 @@ import { ApiError, errorMessage } from '../../services/api';
 import { useFriends, useIdentityResolver } from '../../services/friends';
 import { useSession } from '../../services/session';
 import { colors, space, styles } from '../../theme';
-import { ChatBubble, ChatTimestamp, MessageBody, MessageComposer, chatLayout, startsMessageBlock } from '../../features/chat/ui';
+import { ChatBubble, ChatTimestamp, MessageBody, MessageComposer, chatLayout, isTextMessageBody, startsMessageBlock } from '../../features/chat/ui';
 import { ChatViewport } from '../../features/chat/Viewport';
 
 type Line = {
@@ -274,6 +274,7 @@ export default function GroupConversation() {
             {block && <ChatTimestamp value={timestamp} />}
             <ChatBubble bare={!item.recordId && ((!item.media.length && isBuiltInStickerOnly(item.content)) || !item.content && item.media.length > 0 &&
               item.media.every(({ mime }) => mime.startsWith('image/')) || !!parsePlaceCard(item.content))} mine={mine} first={block || item.senderId !== older?.senderId}
+              textMessage={!!item.content && !item.recordId && !item.media.length && isTextMessageBody(item.content)}
               last={!newer || item.senderId !== newer.senderId || startsMessageBlock(Date.parse(newer.sentAt), timestamp)}
               author={identity(item.senderId)?.name ?? item.name}
               avatar={<Avatar userId={item.senderId} name={item.name} source={picture(item.senderId)} size={31} />} onActions={(anchor) => manage.setMenu(managed(item), anchor)}>
