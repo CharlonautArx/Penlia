@@ -125,25 +125,28 @@ def select_startup_frame(video, directory):
 
 
 def main():
+    shell('wm', 'size', '540x1200')
+    shell('wm', 'density', '240')
     adb('install', str(apk))
     shell('svc', 'wifi', 'disable')
     shell('svc', 'data', 'disable')
     assert shell('settings', 'get', 'global', 'wifi_on') == '0'
     assert shell('settings', 'get', 'global', 'mobile_data') == '0'
     launcher_ok = capture_launcher()
+    # Quickstep can show an unrelated ANR dialog on this emulator after opening its drawer.
+    shell('am', 'force-stop', 'com.android.launcher3')
 
     remote_video = '/sdcard/penlia-branding-start.mp4'
     with tempfile.TemporaryDirectory() as temp:
-        capture = Popen(['adb', 'shell', 'screenrecord', '--time-limit', '5',
+        capture = Popen(['adb', 'shell', 'screenrecord', '--time-limit', '7',
                          '--bit-rate', '6000000', remote_video])
         try:
             time.sleep(1)
             first = cold_start()
-            find('直接进入')
         finally:
             assert capture.wait(timeout=15) == 0, 'Android screenrecord failed'
-        video = output / 'android-cold-start.mp4'
-        adb('pull', remote_video, str(video))
+            video = output / 'android-cold-start.mp4'
+            adb('pull', remote_video, str(video))
         select_startup_frame(video, Path(temp))
 
     shell('input', 'tap', *find('直接进入'))
@@ -166,4 +169,8 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (AssertionError, CalledProcessError):
+        screenshot('android-check-diagnostic.png')
+        raise
