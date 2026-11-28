@@ -1,0 +1,5 @@
+PASS Android app drawer shows 朋聊 on a fresh installation
+PASS logo and wordmark both visible on real startup frame (normalized error 0.177)
+PASS demo entry and restored session without Wi-Fi or mobile data on Android API 35
+First cold start 1284ms. Restored cold starts [509, 921, 454]ms, median 509ms.
+Baseline first cold start 662ms. Restored cold starts [793, 461, 758]ms, median 758ms on the same emulator.
