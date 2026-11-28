@@ -128,10 +128,18 @@ def main():
     shell('wm', 'size', '540x1200')
     shell('wm', 'density', '240')
     adb('install', str(apk))
+    shell('cmd', 'connectivity', 'airplane-mode', 'enable')
     shell('svc', 'wifi', 'disable')
     shell('svc', 'data', 'disable')
+    for _ in range(12):
+        connectivity = shell('dumpsys', 'connectivity')
+        if re.search(r'Active default network:\s*(none|null|<none>)\b', connectivity, re.I):
+            break
+        time.sleep(0.5)
+    else:
+        raise AssertionError('Android still has an active default network')
+    assert shell('settings', 'get', 'global', 'airplane_mode_on') == '1'
     assert shell('settings', 'get', 'global', 'wifi_on') == '0'
-    assert shell('settings', 'get', 'global', 'mobile_data') == '0'
     launcher_ok = capture_launcher()
     # Quickstep can show an unrelated ANR dialog on this emulator after opening its drawer.
     shell('am', 'force-stop', 'com.android.launcher3')
