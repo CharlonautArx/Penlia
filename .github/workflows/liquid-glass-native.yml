@@ -2,7 +2,7 @@ name: Liquid Glass Depth Android Release
 on:
   push:
     branches: [codex/liquid-glass-targeted, codex/penlia-chat-color-swipe]
-    tags: [penlia-liquid-glass-targeted-qa-*]
+    tags: [penlia-liquid-glass-targeted-qa-*, penlia-chat-color-swipe-qa-*]
     paths: ['src/**', 'modules/**', 'app.config.js', 'tooling/**', '.github/workflows/liquid-glass-native.yml', 'scripts/liquid-glass-targeted-check.py']
   workflow_dispatch:
 permissions:
@@ -116,6 +116,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Select the tested application build
         id: binary
@@ -123,18 +124,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          chat=false
+          if test "$GITHUB_REF_NAME" = codex/penlia-chat-color-swipe; then chat=true; fi
           if test "$GITHUB_REF_TYPE" = tag; then
-            [[ "$GITHUB_REF_NAME" =~ ^penlia-liquid-glass-targeted-qa-([0-9]+)(-r[0-9]+)?(-full)?$ ]]
+            if [[ "$GITHUB_REF_NAME" =~ ^penlia-chat-color-swipe-qa-([0-9]+)(-r[0-9]+)?$ ]]; then
+              chat=true
+              branch=codex/penlia-chat-color-swipe
+            else
+              [[ "$GITHUB_REF_NAME" =~ ^penlia-liquid-glass-targeted-qa-([0-9]+)(-r[0-9]+)?(-full)?$ ]]
+              branch=codex/liquid-glass-targeted
+            fi
             build_run="${BASH_REMATCH[1]}"
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$build_run" > "$RUNNER_TEMP/build-run.json"
-            jq -e '.head_repository.full_name == "CharlonautArx/Penlia" and .head_branch == "codex/liquid-glass-targeted" and .path == ".github/workflows/liquid-glass-native.yml"' "$RUNNER_TEMP/build-run.json"
+            jq -e --arg branch "$branch" '.head_repository.full_name == "CharlonautArx/Penlia" and .head_branch == $branch and .path == ".github/workflows/liquid-glass-native.yml"' "$RUNNER_TEMP/build-run.json"
             client=$(jq -er .head_sha "$RUNNER_TEMP/build-run.json")
+            if test "$chat" = true; then
+              git diff --exit-code "$client" HEAD -- src modules plugins assets app.json app.config.js package.json package-lock.json tooling
+            fi
           else
             build_run="$GITHUB_RUN_ID"
             client="$GITHUB_SHA"
           fi
           echo "run=$build_run" >> "$GITHUB_OUTPUT"
           echo "source=$client" >> "$GITHUB_OUTPUT"
+          echo "chat=$chat" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: liquid-glass-x86_64-${{ steps.binary.outputs.source }}
@@ -146,7 +159,7 @@ jobs:
           test "$(cat out/source.txt)" = "${{ steps.binary.outputs.source }}"
           sha256sum -c out/sha256.txt
       - name: Retrieve the approved Liquid Glass simulator package
-        if: github.ref_name != 'codex/penlia-chat-color-swipe'
+        if: steps.binary.outputs.chat != 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
@@ -154,10 +167,10 @@ jobs:
           name: liquid-glass-x86_64-1ce66b7c7f87e5498c77db2f64279a2fff1a23eb
           path: approved/
       - name: Verify the approved simulator package
-        if: github.ref_name != 'codex/penlia-chat-color-swipe'
+        if: steps.binary.outputs.chat != 'true'
         run: echo '962352bbd843d51413ac39b9897af576751db58f23fb2e8fcff2b1dfa3d17ac9  approved/Penlia-x86_64.apk' | sha256sum -c
       - name: Retrieve the original offline simulator package for the three-install check
-        if: github.ref_name != 'codex/penlia-chat-color-swipe' && (endsWith(github.ref_name, '-full') || (github.ref_type != 'tag' && !contains(github.event.head_commit.message, '[glass-review]')))
+        if: steps.binary.outputs.chat != 'true' && (endsWith(github.ref_name, '-full') || (github.ref_type != 'tag' && !contains(github.event.head_commit.message, '[glass-review]')))
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
@@ -165,10 +178,10 @@ jobs:
           name: together-x86_64-f78d89295d78762259b2862ee5bdc799a14d1ab6
           path: original/
       - name: Verify the original simulator checksum
-        if: github.ref_name != 'codex/penlia-chat-color-swipe' && (endsWith(github.ref_name, '-full') || (github.ref_type != 'tag' && !contains(github.event.head_commit.message, '[glass-review]')))
+        if: steps.binary.outputs.chat != 'true' && (endsWith(github.ref_name, '-full') || (github.ref_type != 'tag' && !contains(github.event.head_commit.message, '[glass-review]')))
         run: sed 's#  out/#  original/#' original/sha256.txt | sha256sum -c
       - name: Retrieve the exact simulator baseline for the chat comparison
-        if: github.ref_name == 'codex/penlia-chat-color-swipe'
+        if: steps.binary.outputs.chat == 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
@@ -216,7 +229,7 @@ jobs:
           profile: pixel_6
           disable-animations: false
           emulator-options: -gpu host -timezone Asia/Shanghai -no-skin -skin 540x1200 -memory 3072 -cores 4 -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back emulated -camera-front emulated
-          script: /usr/bin/python3 scripts/liquid-glass-targeted-check.py out/Penlia-x86_64.apk evidence ${{ github.ref_name == 'codex/penlia-chat-color-swipe' && '--chat-colors' || '' }}
+          script: /usr/bin/python3 scripts/liquid-glass-targeted-check.py out/Penlia-x86_64.apk evidence ${{ steps.binary.outputs.chat == 'true' && '--chat-colors' || '' }}
       - name: Scan the evidence allowlist
         id: scan_evidence
         if: always()

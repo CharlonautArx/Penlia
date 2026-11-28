@@ -264,8 +264,14 @@ def inbox_controls():
 
 def swipe_thread():
     _, y = find('小满')
-    shell('input', 'swipe', '491', str(y), '115', str(y), '400')
-    find('不显示')
+    for ms in ('400', '220', '600'):
+        shell('input', 'swipe', '465', str(y), '105', str(y), ms)
+        try:
+            find('不显示', tries=1)
+            return
+        except AssertionError:
+            continue
+    raise AssertionError(f'No swipe actions on the 小满 row at y={y}')
 
 
 def cycle_tabs():
@@ -381,6 +387,13 @@ def chat_review():
     check('baseline-cold-start', launch)
     with record('baseline-tab-switches'):
         check('baseline-tab-cycle', cycle_tabs)
+    with record('baseline-swipe'):
+        try:
+            swipe_thread()
+            screen('baseline-swipe-open')
+            log('Baseline swipe opens with the same emulator gesture')
+        except AssertionError as error:
+            log('Baseline swipe not opened: ' + str(error))
     route('chat/demo-xiaoman')
     screen('baseline-peer-light')
     check('baseline-dark-appearance', lambda: dark_sample('baseline-peer-dark'))
