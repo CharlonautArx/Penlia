@@ -1,0 +1,16 @@
+Android API 35; airplane mode; 540x1200 / 240dpi
+Artifact SHA-256 2f74ad43f20a88a5c41d8326d454694ab2ca721b89ccea9892d8bffdc77808d1
+LaunchState: COLD
+TotalTime: 1045
+PASS baseline-cold-start
+PASS baseline-tab-cycle
+Baseline swipe opens with the same emulator gesture
+PASS baseline-dark-appearance
+PASS set-custom-wallpaper-on-baseline
+LaunchState: COLD
+TotalTime: 652
+PASS fixed-cold-start
+PASS light-peer-and-group-exact-pixels
+PASS custom-wallpaper-retained-on-upgrade
+PASS dark-appearance-retained
+PASS tab-cycle-swipe-and-three-actions
