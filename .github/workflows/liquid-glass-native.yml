@@ -62,23 +62,39 @@ jobs:
           )
           mkdir out
           cp android/app/build/outputs/apk/release/app-release.apk out/Penlia-${{ matrix.abi }}.apk
-      - name: Verify the packaged PNG matches the repository asset
+      - name: Verify the packaged Android startup artwork
         run: |
-          cmp assets/startup/pale-blue-dot.png android/app/src/main/res/raw/penlia_launch_art.png
+          if test -f assets/startup/penlia_new_splash.jpg; then
+            cmp assets/startup/penlia_new_splash.jpg android/app/src/main/res/raw/penlia_launch_art.jpg
+            test ! -e android/app/src/main/res/raw/penlia_launch_art.png
+            test -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+            test -f android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.webp
+          else
+            cmp assets/startup/pale-blue-dot.png android/app/src/main/res/raw/penlia_launch_art.png
+          fi
           python3 - <<'PYTHON'
           from pathlib import Path
           from zipfile import ZipFile
-          image = Path('assets/startup/pale-blue-dot.png').read_bytes()
+          old = Path('assets/startup/pale-blue-dot.png')
+          new = Path('assets/startup/penlia_new_splash.jpg')
+          image = (new if new.exists() else old).read_bytes()
           with ZipFile('out/Penlia-${{ matrix.abi }}.apk') as apk:
               matches = [name for name in apk.namelist() if name.startswith('res/') and apk.getinfo(name).file_size == len(image) and apk.read(name) == image]
               assert len(matches) == 1, matches
-              print('Original PNG in APK:', matches[0], len(image), 'bytes')
+              if new.exists():
+                  previous = old.read_bytes()
+                  assert not any(apk.read(entry) == previous for entry in apk.infolist() if entry.file_size == len(previous))
+              print('Original artwork in APK:', matches[0], len(image), 'bytes')
           PYTHON
       - name: Validate Release signature, ABI and package
         run: |
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs out/Penlia-${{ matrix.abi }}.apk > /dev/null
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging out/Penlia-${{ matrix.abi }}.apk | tee out/badging.txt
-          grep -Fx "application-label:'朋聊 · Liquid Glass 定向体验版'" out/badging.txt
+          if test -f assets/startup/penlia_new_splash.jpg; then
+            grep -Fx "application-label:'朋聊'" out/badging.txt
+          else
+            grep -Fx "application-label:'朋聊 · Liquid Glass 定向体验版'" out/badging.txt
+          fi
           grep -F "package: name='app.penlia.mobile.liquidglass.targeted'" out/badging.txt
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump xmltree out/Penlia-${{ matrix.abi }}.apk AndroidManifest.xml |
             grep -F 'android:allowBackup(0x01010280)=(type 0x12)0x0' > out/data-isolation.txt

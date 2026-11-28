@@ -25,12 +25,11 @@ module.exports = ({ config: base }) => {
   const packageId = liquidGlass ? 'app.penlia.mobile.liquidglass.targeted' : 'app.penlia.mobile.preview';
   return {
     ...config,
-    name: liquidGlass ? '朋聊 · Liquid Glass 定向体验版' : config.name,
-    version: liquidGlass ? '0.1.13' : '0.1.11',
+    version: liquidGlass ? '0.1.14' : '0.1.11',
     scheme: liquidGlass ? 'penlia-liquid-targeted' : 'penlia-preview',
     platforms: ['android', 'ios', 'web'],
     plugins: [...plugins, './plugins/with-penlia-call-pip', ['expo-camera', { cameraPermission, microphonePermission, barcodeScannerEnabled: true }]],
-    android: { ...config.android, package: packageId, versionCode: liquidGlass ? 25 : 23, ...(liquidGlass && { allowBackup: false }) },
+    android: { ...config.android, package: packageId, versionCode: liquidGlass ? 26 : 23, ...(liquidGlass && { allowBackup: false }) },
     ios: { ...config.ios, bundleIdentifier: packageId },
   };
 };

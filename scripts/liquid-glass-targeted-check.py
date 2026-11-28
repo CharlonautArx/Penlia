@@ -5,11 +5,12 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 from xml.etree import ElementTree
 from hashlib import sha256
 from PIL import ImageDraw
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageOps, ImageStat
 
 APK, OUT = Path(sys.argv[1]), Path(sys.argv[2])
 PKG = 'app.penlia.mobile.liquidglass.targeted'
@@ -373,6 +374,68 @@ def dark_sample(name):
     shell('am', 'force-stop', PKG)
 
 
+def select_startup_frame(video, directory):
+    subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-i', str(video),
+         str(directory / 'frame-%04d.png')], check=True, timeout=60)
+    filenames = sorted(directory.glob('frame-*.png'))
+    assert filenames, 'No emulator video frames'
+    with Image.open(filenames[0]) as first:
+        size = (first.width // 3, first.height // 3)
+    reference = ImageOps.contain(Image.open('assets/startup/penlia_new_splash.jpg').convert('RGB'), size, Image.Resampling.LANCZOS)
+    left = (size[0] - reference.width) // 2
+    top = (size[1] - reference.height) // 2
+    regions = [(370, 850, 935, 1335), (500, 2230, 755, 2360)]
+    templates = []
+    for shift in range(-10, 11, 2):
+        boxes = []
+        for x1, y1, x2, y2 in regions:
+            box = (round(x1 * reference.width / 1256), round(y1 * reference.height / 2760),
+                   round(x2 * reference.width / 1256), round(y2 * reference.height / 2760))
+            screen_box = (box[0] + left, box[1] + top + shift, box[2] + left, box[3] + top + shift)
+            patch = reference.crop(box)
+            blank = Image.new('RGB', patch.size, 'white')
+            contrast = sum(ImageStat.Stat(ImageChops.difference(patch, blank)).mean)
+            boxes.append((screen_box, patch, contrast))
+        templates.append(boxes)
+    best = (float('inf'), None)
+    for filename in filenames:
+        with Image.open(filename) as frame:
+            thumbnail = frame.convert('RGB').resize(size, Image.Resampling.LANCZOS)
+        for boxes in templates:
+            scores = [sum(ImageStat.Stat(ImageChops.difference(thumbnail.crop(box), patch)).mean) / contrast
+                      for box, patch, contrast in boxes]
+            best = min(best, (max(scores), filename), key=lambda match: match[0])
+    error, filename = best
+    assert error < 0.8, f'Full splash artwork and wordmark did not both match. Error {error:.3f}'
+    (OUT / 'android-offline-startup.png').write_bytes(filename.read_bytes())
+    log(f'PASS logo and wordmark both visible on real startup frame (normalized error {error:.3f})')
+
+def verify_branding():
+    home = ('-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME')
+    launcher = shell('cmd', 'package', 'resolve-activity', '--brief', *home).splitlines()[-1].split('/')[0]
+    shell('am', 'force-stop', launcher)
+    shell('am', 'start', '-W', *home)
+    time.sleep(1)
+    swipe(1104, 300, 450)
+    time.sleep(1)
+    for _ in range(5):
+        try:
+            find('朋聊', tries=1)
+            break
+        except AssertionError:
+            swipe(972, 444, 420)
+            time.sleep(.6)
+    else:
+        raise AssertionError('The launcher does not show 朋聊')
+    screen('android-launcher')
+    shell('am', 'force-stop', launcher)
+    shell('am', 'force-stop', PKG)
+    with record('android-offline-cold-start'):
+        launch()
+    with tempfile.TemporaryDirectory() as frames:
+        select_startup_frame(OUT / 'android-offline-cold-start.mp4', Path(frames))
+
+
 def chat_review():
     adb('install', '-r', 'chat-baseline/Penlia-x86_64.apk')
     shell('wm', 'size', '540x1200')
@@ -399,6 +462,8 @@ def chat_review():
     check('baseline-dark-appearance', lambda: dark_sample('baseline-peer-dark'))
     check('set-custom-wallpaper-on-baseline', set_baseline_wallpaper)
     adb('install', '-r', str(APK))
+    if Path('assets/startup/penlia_new_splash.jpg').exists():
+        check('new-launcher-and-offline-startup-artwork', verify_branding)
     check('fixed-cold-start', launch)
     check('light-peer-and-group-exact-pixels', verify_light_colors)
     check('custom-wallpaper-retained-on-upgrade', verify_wallpaper)
