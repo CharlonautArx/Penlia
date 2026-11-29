@@ -24,7 +24,9 @@ internal fun finalVoiceFile(context: Context, uri: String, maximumMs: Int): Map<
     val format = extractor.getTrackFormat(0)
     require(format.getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_AAC)
     val original = durationUs(raw, format.getLong(MediaFormat.KEY_DURATION))
-    if (original <= limit) return voiceResult(raw, original)
+    // Use the canonical file for validation. Keep the caller's URI when we
+    // reuse that file: Android can expose it through both /data/user/0 and /data/data.
+    if (original <= limit) return voiceResult(uri, original)
 
     // Preserve the AAC data and drop the trailing frames that would run past
     // the limit. The EOS timestamp gives the last sample an explicit duration.
@@ -60,7 +62,7 @@ internal fun finalVoiceFile(context: Context, uri: String, maximumMs: Int): Map<
       } finally { muxer.release() }
       val actual = durationUs(trimmed, 0)
       require(actual <= limit)
-      return voiceResult(trimmed, actual)
+      return voiceResult(Uri.fromFile(trimmed).toString(), actual)
     } catch (failure: Exception) {
       trimmed.delete()
       throw failure
@@ -78,5 +80,5 @@ private fun durationUs(file: File, trackUs: Long): Long {
   } finally { reader.release() }
 }
 
-private fun voiceResult(file: File, durationUs: Long) =
-  mapOf("uri" to Uri.fromFile(file).toString(), "durationMs" to (durationUs + 999) / 1000)
+private fun voiceResult(uri: String, durationUs: Long) =
+  mapOf("uri" to uri, "durationMs" to (durationUs + 999) / 1000)
