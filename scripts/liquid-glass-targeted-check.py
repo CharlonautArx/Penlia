@@ -576,7 +576,10 @@ def voice_review():
         with record('02-voice-permission'):
             touch = voice_touch([editor, (*editor, 1150)])
             assert touch.wait(timeout=12) == 0
+            find('com.android.permissioncontroller:id/permission_allow_foreground_only_button')
             screen('02-voice-permission')
+            tap('com.android.permissioncontroller:id/permission_deny_button')
+            assert_no_voice()
         shell('pm', 'grant', PKG, 'android.permission.RECORD_AUDIO')
         shell('am', 'force-stop', PKG)
         launch()
@@ -601,13 +604,13 @@ def voice_review():
         def continuous_voice():
             with record('03-hold-hover-return-send-replay'):
                 tone.send_signal(19)
-                touch = voice_touch([editor, (*editor, 2700), (*cancel, 2300), (*editor, 2300)])
+                touch = voice_touch([editor, (*editor, 3400), (*cancel, 3700), (*editor, 5000)])
                 time.sleep(1.5)
                 screen('03-voice-recording-quiet')
                 tone.send_signal(18)
-                time.sleep(2.05)
+                time.sleep(2.65)
                 screen('04-voice-cancel-hover')
-                time.sleep(2.12)
+                time.sleep(3.95)
                 screen('05-voice-return-and-wave')
                 assert touch.wait(timeout=15) == 0
                 find('播放语音 ', prefix=True)
@@ -633,7 +636,7 @@ def voice_review():
             shell('input', 'text', 'draft')
             with record('07-group-voice-with-keyboard'):
                 editor = find('群消息', kind='android.widget.EditText')
-                touch = voice_touch([editor, (*editor, 4600)])
+                touch = voice_touch([editor, (*editor, 7400)])
                 time.sleep(2.2)
                 screen('07-group-voice-recording')
                 assert touch.wait(timeout=12) == 0

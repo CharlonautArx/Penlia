@@ -3,7 +3,7 @@ on:
   push:
     branches: [codex/liquid-glass-targeted, codex/penlia-chat-color-swipe, codex/penlia-voice-messages]
     tags: [penlia-liquid-glass-targeted-qa-*, penlia-chat-color-swipe-qa-*, penlia-voice-qa-*]
-    paths: ['src/**', 'modules/**', 'app.config.js', 'assets/branding/**', 'tooling/**', '.github/workflows/liquid-glass-native.yml', 'scripts/liquid-glass-targeted-check.py']
+    paths: ['src/**', 'modules/**', 'app.config.js', 'assets/branding/**', 'tooling/**', '.github/workflows/liquid-glass-native.yml', 'scripts/liquid-glass-targeted-check.py', 'scripts/PenliaVoiceTouch.java', 'tests/**', 'app.json']
   workflow_dispatch:
 permissions:
   contents: read
@@ -272,7 +272,6 @@ jobs:
           pactl load-module module-null-sink sink_name=penlia_qa
           pactl set-default-source penlia_qa.monitor
           echo 'PULSE_SOURCE=penlia_qa.monitor' >> "$GITHUB_ENV"
-          echo 'PULSE_SINK=penlia_qa' >> "$GITHUB_ENV"
           echo 'QEMU_AUDIO_DRV=pa' >> "$GITHUB_ENV"
       - name: Review the real Android client
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
@@ -284,7 +283,7 @@ jobs:
           target: default
           profile: pixel_6
           disable-animations: false
-          emulator-options: -gpu host -timezone Asia/Shanghai -no-skin -skin 540x1200 -memory 3072 -cores 4 -feature -Vulkan ${{ steps.binary.outputs.voice == 'true' && '-allow-host-audio' || '-noaudio' }} -no-boot-anim -no-snapshot -camera-back emulated -camera-front emulated
+          emulator-options: -gpu host -timezone Asia/Shanghai -no-skin -skin 540x1200 -memory 3072 -cores 4 -feature -Vulkan ${{ steps.binary.outputs.voice != 'true' && '-noaudio' || '' }} -no-boot-anim -no-snapshot -camera-back emulated -camera-front emulated
           script: /usr/bin/python3 scripts/liquid-glass-targeted-check.py out/Penlia-x86_64.apk evidence ${{ env.LAUNCHER_REVIEW == 'true' && '--launcher-comparison' || (steps.binary.outputs.voice == 'true' && '--voice' || steps.binary.outputs.chat == 'true' && '--chat-colors' || '') }}
       - name: Scan the evidence allowlist
         id: scan_evidence

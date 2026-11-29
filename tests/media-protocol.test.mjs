@@ -7,14 +7,16 @@ import { transitionCall } from '../src/features/calls/model.ts';
 class Text { constructor(content) { this.content = content; } }
 class Image { constructor(properties) { Object.assign(this, properties); } }
 class Video { constructor(properties) { Object.assign(this, properties); } }
+class Voice { constructor(properties) { Object.assign(this, properties); } }
 class Location { constructor(latitude, longitude, address) { Object.assign(this, { latitude, longitude, address }); } }
 const local = (peer, body) => ({ to: peer, from: 'me', body, chatType: 0, status: 1, msgId: '1', localTime: 3, attributes: {} });
 const connection = { sdk: {
-  ChatTextMessageBody: Text, ChatImageMessageBody: Image, ChatLocationMessageBody: Location, ChatVideoMessageBody: Video,
+  ChatTextMessageBody: Text, ChatImageMessageBody: Image, ChatLocationMessageBody: Location, ChatVideoMessageBody: Video, ChatVoiceMessageBody: Voice,
   ChatMessageChatType: { PeerChat: 0 }, ChatMessageStatus: { SUCCESS: 1 }, ChatMessage: {
     createTextMessage: (target, value) => local(target, new Text(value)),
     createImageMessage: (target, localPath, _type, props) => local(target, new Image({ localPath, ...props })),
     createVideoMessage: (target, localPath, _type, props) => local(target, new Video({ localPath, ...props })),
+    createVoiceMessage: (target, localPath, _type, props) => local(target, new Voice({ localPath, ...props })),
     createLocationMessage: (target, lat, lon, _type, props) => local(target, new Location(lat, lon, props.address)),
   },
 } };
@@ -128,4 +130,26 @@ test('built-in sticker IDs survive text transport without uploading images', () 
   assert.equal(isBuiltInStickerOnly('😊'), false);
   assert.equal(isBuiltInStickerOnly('你好 ' + token), false);
   assert.equal(stickerCaption('〔表情:pack/https://example.net/a.png〕'), '〔表情:pack/https://example.net/a.png〕');
+});
+
+test('voice messages use the native voice body and restore the same clip for sender and recipient', () => {
+  const voiceId = '2d9be9f8-fbea-434a-98dc-40a7b76854ee';
+  const recording = { kind: 'voice', voiceId, uri: 'file:///app/voice.m4a', bytes: 24000, durationMs: 2950, silent: true };
+  const sent = buildPeerMessage(connection, 'friend', recording, recording.uri);
+  assert.ok(sent.body instanceof Voice);
+  assert.equal(sent.body.localPath, '/app/voice.m4a');
+  assert.equal(sent.body.duration, 3);
+  assert.equal(sent.attributes.penlia_voice_id, voiceId);
+  const outgoing = readPeerMessage(connection, sent, 'me', 'friend');
+  const incoming = readPeerMessage(connection, sent, 'friend', 'me');
+  assert.equal(outgoing.mine, true);
+  assert.equal(incoming.mine, false);
+  assert.equal(incoming.kind, 'voice');
+  assert.equal(incoming.durationMs, 2950);
+  assert.equal(incoming.voiceId, voiceId);
+  assert.equal(incoming.silent, true);
+  assert.equal(summaryOf(incoming), '[语音]');
+  const malformed = { ...sent, attributes: { penlia_voice_duration: Infinity } };
+  assert.equal(readPeerMessage(connection, malformed, 'friend', 'me').durationMs, 3000);
+  assert.equal(readPeerMessage(connection, { ...sent, to: 'stranger' }, 'me', 'friend'), null);
 });

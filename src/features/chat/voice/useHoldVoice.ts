@@ -51,11 +51,13 @@ export function useHoldVoice(delivery?: VoiceDelivery) {
   const [held, setHeld] = useState(false);
   const [sending, setSending] = useState(false);
   const active = useRef<Capture | undefined>(undefined);
+  const saving = useRef(false);
+  const onRecorderError = useRef(() => {});
   const sendingRef = useRef(false);
   const focused = useRef(false);
   const latest = useRef(delivery);
   latest.current = delivery;
-  const recorder = useAudioRecorder(settings);
+  const recorder = useAudioRecorder(settings, (status) => { if (status.hasError) onRecorderError.current(); });
   const controls = useAnimatedRef<View>();
   const frame = useSharedValue<HoldFrame>({ x: 0, y: 0, width: 0, height: 0 });
   const inGesture = useSharedValue(false);
@@ -131,13 +133,14 @@ export function useHoldVoice(delivery?: VoiceDelivery) {
       if (mic === attempt) mic = undefined;
     }
     if (clip) {
+      saving.current = true;
       // A release followed by navigation must retain the file for retry.
       try { await draft.save(() => clip!); }
       catch {
         remove(clip.uri);
         if (focused.current) setError('无法保存本机语音。');
         return;
-      }
+      } finally { saving.current = false; }
       await send(clip);
     }
   }
@@ -153,6 +156,11 @@ export function useHoldVoice(delivery?: VoiceDelivery) {
 
   const cancelRef = useRef(() => finish(false));
   cancelRef.current = () => finish(false);
+  onRecorderError.current = () => {
+    if (!active.current) return;
+    finish(false);
+    if (focused.current) setError('录音已中断。');
+  };
   useFocusEffect(useCallback(() => {
     focused.current = true;
     setHeld(false);
@@ -165,7 +173,7 @@ export function useHoldVoice(delivery?: VoiceDelivery) {
   }, []);
 
   async function begin() {
-    if (!focused.current || AppState.currentState !== 'active' || active.current || mic || draft.getLatest() || sendingRef.current || !latest.current) {
+    if (!focused.current || AppState.currentState !== 'active' || active.current || mic || saving.current || draft.getLatest() || sendingRef.current || !latest.current || latest.current.disabled) {
       resetVisual();
       return;
     }
@@ -189,7 +197,7 @@ export function useHoldVoice(delivery?: VoiceDelivery) {
       await recorder.prepareToRecordAsync();
       attempt.prepared = true;
       if (!stillHeld()) return;
-      recorder.record();
+      recorder.record({ forDuration: maximumVoiceMs / 1000 });
       attempt.started = Date.now();
       setHeld(true);
       attempt.meter = setInterval(() => {

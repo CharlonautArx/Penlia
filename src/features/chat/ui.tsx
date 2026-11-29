@@ -139,6 +139,8 @@ export function MessageBody({ text, onLongPress }: { text: string; onLongPress?:
   return <StickerText text={text} style={ink ? [styles.body, { color: ink }] : undefined} />;
 }
 
+const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
+
 export function MessageComposer({ label, placeholder, value, onChange, maxLength,
   attachLabel, photoLabel, onAttach, onPhoto, onEmoji, toolsDisabled, photoDisabled, photoBusy, sendLabel, sendDisabled, onSend,
   onSendLongPress, onLayout, mode, focusKey, floating = false, glassSource, voiceDelivery }: {
@@ -174,10 +176,10 @@ export function MessageComposer({ label, placeholder, value, onChange, maxLength
       iconOffsetX={floating ? -9 : undefined} busy={photoBusy}
       disabled={toolsDisabled || photoDisabled} onPress={() => openTool(onPhoto)} />
   </>;
-  const editor = <TextInput ref={input} accessibilityLabel={label} placeholder={placeholder} placeholderTextColor={colors.quiet}
+  const editor = <AnimatedTextInput ref={input} accessibilityLabel={label} placeholder={placeholder} placeholderTextColor={colors.quiet}
     cursorColor={floating ? ink : undefined} contextMenuHidden={voice.held}
     multiline scrollEnabled maxLength={maxLength} value={value} onChangeText={onChange}
-    style={[ui.composerInput, floating && ui.floatingInput, floating && { color: ink }]} />;
+    style={[ui.composerInput, floating && ui.floatingInput, floating && { color: ink }, fade]} />;
   return <View onLayout={onLayout} style={floating ? ui.floatingComposer : ui.composer}>
     {mode && <View style={ui.composerMode}>{mode}</View>}
     {!!(voice.pending || voice.error) && <Notice
@@ -187,16 +189,14 @@ export function MessageComposer({ label, placeholder, value, onChange, maxLength
     </Notice>}
     {!!voice.pending && !voice.sending && !voice.pending.uncertain && <IconButton label="删除待发送语音" icon="trash-outline" onPress={() => void voice.discard()} />}
     <Animated.View ref={voice.controls} collapsable={false} style={[ui.composerControls, controlsStyle]}>
-      {!floating && <Animated.View style={[styles.row, fade]}>{tools}</Animated.View>}
+      {!floating && <Animated.View style={[ui.composerTools, fade]}>{tools}</Animated.View>}
       <View style={[ui.composerEntry, floating && ui.floatingEntry, floating && (dark ? ui.neutralDark : ui.neutralLight),
         isLiquidGlass && ui.transparent]}>
         {isLiquidGlass && floating ? <FocusedGlass source={glassSource ?? backdrop} />
           : isLiquidGlass && <DepthGlass level="medium" roundness={radius.surface} source={backdrop} />}
         {voiceDelivery && <VoiceHighlights morph={voice.morph} />}
-        {floating && <Animated.View style={[styles.row, fade]}>{tools}</Animated.View>}
-        <Animated.View style={[styles.grow, fade]}>
-          <GestureDetector gesture={voice.gesture}>{editor}</GestureDetector>
-        </Animated.View>
+        {floating && <Animated.View style={[ui.composerTools, fade]}>{tools}</Animated.View>}
+        <GestureDetector gesture={voice.gesture}>{editor}</GestureDetector>
         {onEmoji && <Animated.View style={fade}><IconButton label="表情" icon="happy-outline" color={floating ? ink : undefined}
           disabled={toolsDisabled} onPress={() => openTool(onEmoji)} /></Animated.View>}
         {voiceDelivery && <VoiceWave morph={voice.morph} levels={voice.levels} held={voice.held} />}
@@ -261,6 +261,7 @@ const ui = StyleSheet.create({
   floatingComposer: { paddingHorizontal: space.sm, paddingBottom: space.xs },
   composerMode: { flexDirection: 'row', columnGap: space.sm, alignItems: 'center', flexWrap: 'wrap', paddingHorizontal: space.sm, paddingBottom: space.xxs },
   composerControls: { flexDirection: 'row', alignItems: 'flex-end', gap: space.xxs },
+  composerTools: { flexDirection: 'row', alignItems: 'center' },
   composerEntry: { ...styles.grow, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: colors.search, borderRadius: radius.surface },
   floatingEntry: { minHeight: 52, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', paddingHorizontal: 2 },
   neutralLight: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF',
