@@ -1,7 +1,7 @@
 name: Publish the independent Liquid Glass Depth Android preview
 on:
   push:
-    tags: ['penlia-liquid-glass-targeted-preview-*']
+    tags: ['penlia-liquid-glass-targeted-preview-*', 'penlia-voice-preview-*']
 permissions: {}
 jobs:
   collect:
@@ -20,24 +20,44 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^penlia-liquid-glass-targeted-preview-([0-9]+)(-qa-([0-9]+))?(-r[0-9]+)?$ ]]
+          if [[ "$GITHUB_REF_NAME" == penlia-voice-preview-* ]]; then
+            branch=codex/penlia-voice-messages
+            [[ "$GITHUB_REF_NAME" =~ ^penlia-voice-preview-([0-9]+)(-qa-([0-9]+))?(-r[0-9]+)?$ ]]
+          else
+            branch=codex/liquid-glass-targeted
+            [[ "$GITHUB_REF_NAME" =~ ^penlia-liquid-glass-targeted-preview-([0-9]+)(-qa-([0-9]+))?(-r[0-9]+)?$ ]]
+          fi
           build_run="${BASH_REMATCH[1]}"
           qa_run="${BASH_REMATCH[3]:-$build_run}"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$qa_run" > "$RUNNER_TEMP/checked-qa"
           jq -e '.head_repository.full_name == "CharlonautArx/Penlia" and .path == ".github/workflows/liquid-glass-native.yml"' "$RUNNER_TEMP/checked-qa"
           qa_source=$(jq -er .head_sha "$RUNNER_TEMP/checked-qa")
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$build_run" > "$RUNNER_TEMP/checked-run"
-          jq -e '.head_repository.full_name == "CharlonautArx/Penlia" and .head_branch == "codex/liquid-glass-targeted" and .path == ".github/workflows/liquid-glass-native.yml"' "$RUNNER_TEMP/checked-run"
+          jq -e --arg branch "$branch" '.head_repository.full_name == "CharlonautArx/Penlia" and .head_branch == $branch and .path == ".github/workflows/liquid-glass-native.yml"' "$RUNNER_TEMP/checked-run"
           source=$(jq -er .head_sha "$RUNNER_TEMP/checked-run")
-          git diff --exit-code "$source" HEAD -- app.config.js src modules tooling package.json package-lock.json assets plugins
+          git diff --exit-code "$source" HEAD -- app.json app.config.js src modules tooling package.json package-lock.json assets plugins
           gh run download "$build_run" -n "liquid-glass-arm64-v8a-$source" -D arm
           gh run download "$build_run" -n "liquid-glass-x86_64-$source" -D x86
           gh run download "$qa_run" -n "liquid-glass-android-35-$qa_source" -D api35
-          gh run download "$build_run" -n "liquid-glass-android-30-$source" -D api30
           test "$(cat arm/source.txt)" = "$source"
           test "$(cat x86/source.txt)" = "$source"
           expected=$(cut -d' ' -f1 arm/sha256.txt)
           printf '%s  arm/Penlia-arm64-v8a.apk\n' "$expected" | sha256sum -c
+          if test "$branch" = codex/penlia-voice-messages; then
+            grep -Fq "$(cut -d' ' -f1 x86/sha256.txt)" api35/checks.txt
+            for check in voice-cancel-circle-outside-and-system-touch voice-continuous-send-and-play voice-wave-follows-microphone voice-relaunch-and-local-playback voice-group-keyboard-draft-send-and-play; do
+              grep -Fxq "PASS $check" api35/checks.txt
+            done
+            ! grep -Fq 'INCOMPLETE' api35/checks.txt
+            mkdir delivery
+            cp arm/Penlia-arm64-v8a.apk delivery/Penlia-0.1.15-arm64.apk
+            cp arm/{badging.txt,source.txt} api35/*.png api35/*.mp4 delivery/
+            cp api35/checks.txt delivery/android-15.txt
+            (cd delivery && sha256sum * > "$RUNNER_TEMP/SHA256SUMS.txt")
+            cp "$RUNNER_TEMP/SHA256SUMS.txt" delivery/
+            exit 0
+          fi
+          gh run download "$build_run" -n "liquid-glass-android-30-$source" -D api30
           for device in api35 api30; do
             grep -Fq "$(cut -d' ' -f1 x86/sha256.txt)" "$device/checks.txt"
             grep -Fxq 'PASS side-by-side-installation' "$device/checks.txt"
@@ -85,5 +105,9 @@ jobs:
         run: |
           set -euo pipefail
           (cd delivery && sha256sum -c SHA256SUMS.txt)
-          printf '朋聊 Liquid Glass 定向独立离线体验版。安装包源码 %s。截图与录屏来自 Android 模拟器。\n' "$(cat delivery/source.txt)" > notes.md
-          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false --title '朋聊 · Liquid Glass 定向 Android 体验版' --notes-file notes.md delivery/*
+          title='朋聊 · Liquid Glass 定向 Android 体验版'
+          if [[ "$GITHUB_REF_NAME" == penlia-voice-preview-* ]]; then
+            title='朋聊 0.1.15 · 语音消息体验版'
+          fi
+          printf '%s。安装包源码 %s。截图与录屏来自 Android 模拟器。\n' "$title" "$(cat delivery/source.txt)" > notes.md
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false --title "$title" --notes-file notes.md delivery/*
