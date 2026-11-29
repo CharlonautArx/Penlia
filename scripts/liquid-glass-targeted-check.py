@@ -533,8 +533,14 @@ def voice_touch(points, canceled=False):
 
 
 def voice_action_labels():
-    return [node.get('content-desc', '') for node in nodes()
-            if node.get('content-desc', '').startswith(('播放语音 ', '暂停语音 ', '重试语音 '))]
+    for attempt in range(3):
+        try:
+            return [node.get('content-desc', '') for node in nodes()
+                    if node.get('content-desc', '').startswith(('播放语音 ', '暂停语音 ', '重试语音 '))]
+        except (ValueError, subprocess.SubprocessError, ElementTree.ParseError):
+            if attempt == 2:
+                raise
+            time.sleep(.45)
 
 
 def assert_no_voice():
@@ -542,7 +548,25 @@ def assert_no_voice():
 
 
 def voice_playback():
-    tap('播放语音 ', prefix=True)
+    if 'mInputShown=true' in shell('dumpsys','input_method'):
+        back()
+    x,y=find('播放语音 ', prefix=True)
+    log(f'Pressing voice at x={x}, y={y}')
+    shell('input','tap',str(x),str(y))
+    time.sleep(.9)
+    status = shell('dumpsys','audio')
+    uid = re.search(r'uid:(\d+)', shell('pm','list','packages','-U',PKG)).group(1)
+    playing = any('state:started' in line.lower() and re.search(r'(?:^|\D)' + uid + r'(?:\D|$)', line) for line in status.splitlines())
+    log('Android audio subsystem reports app playback: ' + str(playing))
+    screen('diag-after-first-play')
+    try:
+        find('暂停语音 ', prefix=True, tries=2)
+    except AssertionError:
+        logs = shell('logcat','-d','-s','ExpoAudio:E','ExoPlayerImpl:E','AudioTrack:E','ReactNativeJS:E')
+        for flag in ['PlaybackException', 'FileNotFoundException', 'Audio has been disabled', 'AudioTrack', 'MediaCodec', 'SecurityException']:
+            if flag in logs:
+                log('Diagnostic native audio flag: ' + flag)
+        raise
     tap('暂停语音 ', prefix=True, tries=1)
     find('播放语音 ', prefix=True)
     tap('播放语音 ', prefix=True)
@@ -565,12 +589,13 @@ def voice_review():
     shell('cmd', 'connectivity', 'airplane-mode', 'enable')
     shell('svc', 'wifi', 'disable')
     shell('settings', 'put', 'global', 'hide_error_dialogs', '1')
+    shell('am', 'force-stop', 'com.android.launcher3')
     log(f'Android API {API}; offline; 540x1200 / 240dpi')
     log('Artifact SHA-256 ' + sha256(APK.read_bytes()).hexdigest())
     microphone = subprocess.run(['adb', 'emu', 'avd', 'hostmicon'], capture_output=True, text=True)
     log('Emulator host audio switch accepted: ' + str('OK' in microphone.stdout and 'KO' not in microphone.stdout))
     tone = subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i',
-                             'sine=frequency=523:sample_rate=44100', '-f', 'pulse', 'penlia_qa'],
+                             'sine=frequency=523:sample_rate=44100', '-af', 'volume=4', '-f', 'pulse', 'penlia_qa'],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         launch()
@@ -598,30 +623,35 @@ def voice_review():
         def cancel_recording():
             touch = voice_touch([editor, (*editor, 1200), (*cancel, 800)])
             assert touch.wait(timeout=12) == 0
+            time.sleep(.6)
             assert_no_voice()
             touch = voice_touch([editor, (*editor, 900), (270, editor[1] - 215, 400)])
             assert touch.wait(timeout=12) == 0
+            time.sleep(.6)
             assert_no_voice()
             touch = voice_touch([editor, (*editor, 800)], canceled=True)
             assert touch.wait(timeout=12) == 0
+            time.sleep(.6)
             assert_no_voice()
 
         check('voice-cancel-circle-outside-and-system-touch', cancel_recording)
 
         def continuous_voice():
             with record('03-hold-hover-return-send-replay'):
-                tone.send_signal(19)
+                subprocess.run(['pactl', 'set-source-mute', 'penlia_qa.monitor', '1'], check=True)
+                time.sleep(.6)
                 touch = voice_touch([editor, (*editor, 3400), (*cancel, 3700), (*editor, 5000)])
                 time.sleep(1.5)
                 screen('03-voice-recording-quiet')
-                tone.send_signal(18)
+                subprocess.run(['pactl', 'set-source-mute', 'penlia_qa.monitor', '0'], check=True)
                 time.sleep(2.65)
                 screen('04-voice-cancel-hover')
                 time.sleep(3.95)
                 screen('05-voice-return-and-wave')
                 assert touch.wait(timeout=15) == 0
                 find('播放语音 ', prefix=True)
-                assert len(voice_action_labels()) == 1
+                labels = voice_action_labels()
+                assert len(labels) == 1 and int(labels[0].rsplit(':', 1)[-1]) >= 11, labels
                 screen('06-voice-message')
                 voice_playback()
         check('voice-continuous-send-and-play', continuous_voice)
@@ -665,7 +695,6 @@ def voice_review():
             if any(value in line for value in ('Total frames rendered:', 'Janky frames:', '50th percentile:', '90th percentile:')):
                 log(line.strip())
     finally:
-        tone.send_signal(18)
         tone.terminate()
         tone.wait(timeout=10)
     if errors:
