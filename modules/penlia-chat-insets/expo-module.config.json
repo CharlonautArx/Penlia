@@ -6,7 +6,8 @@
     "modules": [
       "app.penlia.chatinsets.PenliaChatInsetsModule",
       "app.penlia.chatinsets.PenliaCallModule",
-      "app.penlia.chatinsets.PenliaOpticalSample"
+      "app.penlia.chatinsets.PenliaOpticalSample",
+      "app.penlia.chatinsets.PenliaVoiceGestureModule"
     ]
   }
 }

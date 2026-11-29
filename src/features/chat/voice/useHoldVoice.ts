@@ -1,10 +1,11 @@
+import { requireOptionalNativeModule } from 'expo';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getRecordingPermissionsAsync, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Platform, type View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type RefObject } from 'react';
+import { AppState, findNodeHandle, Platform, type TextInput, type View } from 'react-native';
 import { usePanGesture } from 'react-native-gesture-handler';
 import { measure, useAnimatedRef, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -12,7 +13,7 @@ import { useAppearance } from '../../../components/appearance';
 import { useLocalDocument } from '../../local/document';
 import { UnknownDelivery, type VoiceClip } from '../../media/messages';
 import { stopVoicePlayback } from './VoiceBubble';
-import { maximumVoiceBytes, maximumVoiceMs, minimumVoiceMs, voiceLevel, voiceZone, type HoldFrame, type VoicePending } from './model';
+import { cancelDiameter, cancelGap, maximumVoiceBytes, maximumVoiceMs, minimumVoiceMs, voiceLevel, voiceZone, type HoldFrame, type VoicePending } from './model';
 
 export type VoiceDelivery = {
   key: string; account: string; send: (voice: VoiceClip) => Promise<void>; keepLocal?: boolean;
@@ -20,6 +21,12 @@ export type VoiceDelivery = {
 };
 
 const settings = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, sampleRate: 44100, bitRate: 64000, isMeteringEnabled: true };
+const nativeVoice = Platform.OS === 'android' ? requireOptionalNativeModule<{
+  bind: (id: string, editor: number, controls: number, delay: number, diameter: number, gap: number) => Promise<boolean>;
+  unbind: (id: string) => Promise<void>;
+  addListener: (event: 'onHold', callback: (event: { id: string; phase: 'start' | 'hover' | 'leave' | 'send' | 'cancel' }) => void) => { remove: () => void };
+}>('PenliaVoiceGesture') : null;
+const activateAfterLongPress = 360;
 const barCount = 25;
 const quietBars = Array<number>(barCount).fill(0);
 let mic: object | undefined;
@@ -34,7 +41,7 @@ function remove(uri?: string | null) {
   try { const file = new File(uri); if (file.exists) file.delete(); } catch { /* A missing cache file is already clean. */ }
 }
 
-export function useHoldVoice(delivery?: VoiceDelivery) {
+export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | null>, delivery?: VoiceDelivery) {
   const { reduced } = useAppearance();
   const { account, key } = delivery ?? {};
   const storedKey = delivery && 'penlia.chat-voice.pending.v1.' + encodeURIComponent(delivery.account) + '.' + delivery.key;
@@ -230,9 +237,44 @@ export function useHoldVoice(delivery?: VoiceDelivery) {
     }
   }
 
-  const enabled = !!delivery && !delivery.disabled && Platform.OS !== 'web' && !draft.loading && !draft.value && !sending;
+  const enabled = !!delivery && !delivery.disabled && Platform.OS !== 'web' && !draft.loading && draft.value === null && !sending;
+  const nativeHandler = useRef<(phase: 'start' | 'hover' | 'leave' | 'send' | 'cancel') => void>(() => {});
+  nativeHandler.current = (phase) => {
+    if (phase === 'start') {
+      morph.value = withTiming(1, { duration: reduced ? 0 : 180 });
+      void begin();
+    } else if (phase === 'hover' || phase === 'leave') {
+      cancelGlow.value = withTiming(Number(phase === 'hover'), { duration: reduced ? 0 : 110 });
+    } else {
+      finish(phase === 'send');
+    }
+  };
+  useEffect(() => {
+    if (!nativeVoice || !enabled) return;
+    const id = randomUUID();
+    let disposed = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const sub = nativeVoice.addListener('onHold', (event) => {
+      if (!disposed && event.id === id) nativeHandler.current(event.phase);
+    });
+    async function bind(attempt: number) {
+      const inputTag = findNodeHandle(editor.current);
+      const controlsTag = findNodeHandle(controls.current);
+      const attached = !!inputTag && !!controlsTag && await nativeVoice!.bind(id, inputTag, controlsTag,
+        activateAfterLongPress, cancelDiameter, cancelGap).catch(() => false);
+      if (!disposed && !attached && attempt < 3) retry = setTimeout(() => void bind(attempt + 1), 80);
+    }
+    void bind(0);
+    return () => {
+      disposed = true;
+      clearTimeout(retry);
+      sub.remove();
+      void nativeVoice.unbind(id).catch(() => {});
+      if (active.current) cancelRef.current();
+    };
+  }, [controls, editor, enabled, key]);
   const gesture = usePanGesture({
-    enabled, activateAfterLongPress: 360, maxPointers: 1, shouldCancelWhenOutside: false,
+    enabled: enabled && !nativeVoice, activateAfterLongPress, maxPointers: 1, shouldCancelWhenOutside: false,
     onActivate: () => {
       'worklet';
       const box = measure(controls);
@@ -270,6 +312,6 @@ export function useHoldVoice(delivery?: VoiceDelivery) {
     } catch { setError('暂时无法清理本机语音。'); }
   }
 
-  return { controls, gesture, morph, cancelGlow, levels, held, enabled, sending, pending: draft.value, error: error || draft.error,
+  return { controls, gesture, native: !!nativeVoice, morph, cancelGlow, levels, held, enabled, sending, pending: draft.value, error: error || draft.error,
     retry: () => { if (draft.value && !draft.value.uncertain) void send(draft.value); }, discard };
 }

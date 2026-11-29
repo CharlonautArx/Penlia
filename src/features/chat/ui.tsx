@@ -152,7 +152,7 @@ export function MessageComposer({ label, placeholder, value, onChange, maxLength
   const { scheme } = useAppearance();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const backdrop = useChatGlassBackdrop();
-  const voice = useHoldVoice(voiceDelivery);
+  const voice = useHoldVoice(input, voiceDelivery);
   const { morph } = voice;
   const fade = useAnimatedStyle(() => ({ opacity: 1 - morph.value }));
   const sendSlot = useAnimatedStyle(() => ({ opacity: 1 - morph.value, width: touch * (1 - morph.value) }));
@@ -196,7 +196,7 @@ export function MessageComposer({ label, placeholder, value, onChange, maxLength
           : isLiquidGlass && <DepthGlass level="medium" roundness={radius.surface} source={backdrop} />}
         {voiceDelivery && <VoiceHighlights morph={voice.morph} />}
         {floating && <Animated.View style={[ui.composerTools, fade]}>{tools}</Animated.View>}
-        <GestureDetector gesture={voice.gesture}>{editor}</GestureDetector>
+        {voice.native ? editor : <GestureDetector gesture={voice.gesture}>{editor}</GestureDetector>}
         {onEmoji && <Animated.View style={fade}><IconButton label="表情" icon="happy-outline" color={floating ? ink : undefined}
           disabled={toolsDisabled} onPress={() => openTool(onEmoji)} /></Animated.View>}
         {voiceDelivery && <VoiceWave morph={voice.morph} levels={voice.levels} held={voice.held} />}
