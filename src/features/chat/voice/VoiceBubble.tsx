@@ -8,10 +8,8 @@ import { useSession } from '../../../services/session';
 import { colors, space, type } from '../../../theme';
 import type { MessageLongPress } from '../record-model';
 import { useChatBubbleInk } from '../bubble-ink';
-import { durationLabel, type VoiceMedia } from './model';
-
-let playing: (() => void) | undefined;
-export function stopVoicePlayback() { playing?.(); playing = undefined; }
+import { durationLabel, voiceBubbleWidth, type VoiceMedia } from './model';
+import { canPlayVoice, playVoiceWithTicket, voicePlaybackTicket } from './audio-session';
 
 export function VoiceBubble({ durationMs, uri, media, load, onLongPress }: {
   durationMs: number; uri?: string; media?: VoiceMedia; load?: () => Promise<string>; onLongPress?: MessageLongPress;
@@ -40,6 +38,8 @@ export function VoiceBubble({ durationMs, uri, media, load, onLongPress }: {
   async function toggle() {
     if (busy.current || !live.current) return;
     if (status.playing) { player.pause(); return; }
+    const ticket = voicePlaybackTicket();
+    if (ticket === undefined) return;
     busy.current = true;
     setFailure(false);
     try {
@@ -57,12 +57,13 @@ export function VoiceBubble({ durationMs, uri, media, load, onLongPress }: {
       }
       if (status.didJustFinish || status.duration > 0 && status.currentTime >= status.duration - 0.05) await player.seekTo(0);
       if (!live.current || AppState.currentState !== 'active') return;
+      if (!canPlayVoice(ticket)) return;
       await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true, shouldPlayInBackground: false,
         interruptionMode: 'mixWithOthers' });
       if (!live.current || AppState.currentState !== 'active') return;
-      stopVoicePlayback();
-      playing = () => { try { player.pause(); } catch { /* Released by Expo. */ } };
-      player.play();
+      playVoiceWithTicket(ticket, () => player.play(), () => {
+        try { player.pause(); } catch { /* Released by Expo. */ }
+      });
     } catch {
       if (live.current) setFailure(true);
       assigned.current = false;
@@ -76,13 +77,13 @@ export function VoiceBubble({ durationMs, uri, media, load, onLongPress }: {
   const unavailable = failure || !!status.error;
   const action = status.playing ? '暂停语音' : unavailable ? '重试语音' : '播放语音';
   return <Pressable accessibilityRole="button" accessibilityLabel={action + ' ' + durationLabel(durationMs)}
-    accessibilityState={{ busy: loading }} onPress={() => void toggle()} onLongPress={onLongPress} style={local.row}>
+    accessibilityState={{ busy: loading }} onPress={() => void toggle()} onLongPress={onLongPress} style={[local.row, { width: voiceBubbleWidth(durationMs) }]}>
     <Icon name={status.playing ? 'pause' : 'play'} size={18} color={ink} />
     <Text style={[local.label, { color: ink }]}>{loading ? '正在读取…' : unavailable ? '点按重试' : clock}</Text>
   </Pressable>;
 }
 
 const local = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minWidth: 88, minHeight: 34, paddingRight: space.xs },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, maxWidth: '100%', minHeight: 34, paddingRight: space.xs },
   label: { ...type.support, fontVariant: ['tabular-nums'] },
 });

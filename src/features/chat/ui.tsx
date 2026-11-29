@@ -1,6 +1,6 @@
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
-import { VoiceCancel, VoiceHighlights, VoiceWave } from './voice/VoiceControls';
+import { VoiceCancel, VoiceHighlights, VoiceLimit, VoiceWave } from './voice/VoiceControls';
 import { useHoldVoice, type VoiceDelivery } from './voice/useHoldVoice';
 import { FocusedGlass } from '../../components/focused-glass';
 import { ChatBubbleInk, useChatBubbleInk } from './bubble-ink';
@@ -185,8 +185,8 @@ export function MessageComposer({ label, placeholder, value, onChange, maxLength
   return <GestureHandlerRootView onLayout={onLayout} style={floating ? ui.floatingComposer : ui.composer}>
     {mode && <View style={ui.composerMode}>{mode}</View>}
     {!!(voice.pending || voice.error) && <Notice
-      action={voice.pending && !voice.sending ? voice.pending.uncertain ? '清除' : '重试' : undefined}
-      onAction={voice.pending?.uncertain ? () => { void voice.discard(); } : voice.retry}>
+      action={voice.loadError ? '重试读取' : voice.pending && !voice.sending ? voice.pending.uncertain ? '清除' : '重试' : undefined}
+      onAction={voice.loadError ? voice.reload : voice.pending?.uncertain ? () => { void voice.discard(); } : voice.retry}>
       {voice.sending ? '正在发送语音…' : voice.error || (voice.pending?.uncertain ? '请先查看会话，确认这段语音是否已送达。' : '有一段待发送的语音。')}
     </Notice>}
     {!!voice.pending && !voice.sending && !voice.pending.uncertain && <IconButton label="删除待发送语音" icon="trash-outline" onPress={() => void voice.discard()} />}
@@ -222,6 +222,7 @@ export function MessageComposer({ label, placeholder, value, onChange, maxLength
         </>}
       </Pressable>
       </Animated.View>
+      {voice.capped && <VoiceLimit />}
       {(voice.enabled || voice.held) && <VoiceCancel morph={voice.morph} glow={voice.cancelGlow} source={glassSource ?? backdrop} />}
     </Animated.View>
   </GestureHandlerRootView>;

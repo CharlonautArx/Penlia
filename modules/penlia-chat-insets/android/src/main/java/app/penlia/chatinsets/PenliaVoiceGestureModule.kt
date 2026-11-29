@@ -23,6 +23,9 @@ class PenliaVoiceGestureModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("PenliaVoiceGesture")
     Events("onHold")
+    AsyncFunction("finalizeFile") { uri: String, maximumMs: Int ->
+      finalVoiceFile(requireNotNull(appContext.reactContext), uri, maximumMs)
+    }
     AsyncFunction("bind") { id: String, editorTag: Int, controlsTag: Int, delay: Int, diameter: Double, gap: Double ->
       val root = appContext.currentActivity?.window?.decorView ?: return@AsyncFunction false
       val editor = root.findViewById<View>(editorTag) as? EditText ?: return@AsyncFunction false

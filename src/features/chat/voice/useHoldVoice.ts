@@ -12,8 +12,8 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { useAppearance } from '../../../components/appearance';
 import { useLocalDocument } from '../../local/document';
 import { UnknownDelivery, type VoiceClip } from '../../media/messages';
-import { stopVoicePlayback } from './VoiceBubble';
-import { cancelDiameter, cancelGap, maximumVoiceBytes, maximumVoiceMs, minimumVoiceMs, voiceLevel, voiceZone, type HoldFrame, type VoicePending } from './model';
+import { releaseVoiceMicrophone, takeVoiceMicrophone } from './audio-session';
+import { cancelDiameter, cancelGap, maximumVoiceBytes, maximumVoiceMs, minimumVoiceMs, parseVoicePending, voiceLevel, voiceZone, type HoldFrame, type VoicePending } from './model';
 
 export type VoiceDelivery = {
   key: string; account: string; send: (voice: VoiceClip) => Promise<void>; keepLocal?: boolean;
@@ -24,15 +24,17 @@ const settings = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, sample
 const nativeVoice = Platform.OS === 'android' ? requireOptionalNativeModule<{
   bind: (id: string, editor: number, controls: number, delay: number, diameter: number, gap: number) => Promise<boolean>;
   unbind: (id: string) => Promise<void>;
+  finalizeFile: (uri: string, maximumMs: number) => Promise<RecordedFile>;
   addListener: (event: 'onHold', callback: (event: { id: string; phase: 'start' | 'hover' | 'leave' | 'send' | 'cancel' }) => void) => { remove: () => void };
 }>('PenliaVoiceGesture') : null;
 const activateAfterLongPress = 360;
 const barCount = 25;
 const quietBars = Array<number>(barCount).fill(0);
-let mic: object | undefined;
+type RecordedFile = { uri: string; durationMs: number };
 
 type Capture = {
-  prepared: boolean; stopped: boolean; requested: boolean; started?: number;
+  prepared: boolean; requested: boolean; started?: number;
+  capped?: boolean; finalizing?: Promise<RecordedFile | undefined>;
   meter?: ReturnType<typeof setInterval>; limit?: ReturnType<typeof setTimeout>;
 };
 
@@ -47,25 +49,29 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
   const { account, key } = delivery ?? {};
   const storedKey = delivery && 'penlia.chat-voice.pending.v1.' + encodeURIComponent(delivery.account) + '.' + delivery.key;
   const draft = useLocalDocument<VoicePending | null>(storedKey, async () => {
-    const value = storedKey && await AsyncStorage.getItem(storedKey);
-    if (!value) return null;
-    const entry = JSON.parse(value) as VoicePending;
-    if (!account || typeof entry.voiceId !== 'string' || !/^[\da-f-]{36}$/i.test(entry.voiceId)) return null;
-    const file = new File(new Directory(Paths.document, 'penlia-chat-voice', encodeURIComponent(account)), entry.voiceId + '.m4a');
-    if (entry.uri !== file.uri || !file.exists) return null;
-    return entry;
+    const saved = storedKey ? await AsyncStorage.getItem(storedKey) : null;
+    const entry = parseVoicePending(saved);
+    if (!account || !entry) return null;
+    try {
+      const file = new File(new Directory(Paths.document, 'penlia-chat-voice', encodeURIComponent(account)), entry.voiceId + '.m4a');
+      return entry.uri === file.uri && file.exists && file.size === entry.bytes ? entry : null;
+    } catch {
+      // A file that cannot be read is independent of the next recording session.
+      return null;
+    }
   });
   const [error, setError] = useState('');
   const [held, setHeld] = useState(false);
+  const [capped, setCapped] = useState(false);
   const [sending, setSending] = useState(false);
   const active = useRef<Capture | undefined>(undefined);
   const saving = useRef(false);
-  const onRecorderError = useRef(() => {});
+  const onRecorderStatus = useRef<(status: { isFinished: boolean; hasError: boolean; url: string | null }) => void>(() => {});
   const sendingRef = useRef(false);
   const focused = useRef(false);
   const latest = useRef(delivery);
   latest.current = delivery;
-  const recorder = useAudioRecorder(settings, (status) => { if (status.hasError) onRecorderError.current(); });
+  const recorder = useAudioRecorder(settings, (status) => onRecorderStatus.current(status));
   const controls = useAnimatedRef<View>();
   const frame = useSharedValue<HoldFrame>({ x: 0, y: 0, width: 0, height: 0 });
   const inGesture = useSharedValue(false);
@@ -80,7 +86,7 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
     cancelGlow.value = 0;
     cancelHit.value = false;
     levels.value = quietBars;
-    if (focused.current) setHeld(false);
+    if (focused.current) { setHeld(false); setCapped(false); }
   }
 
   async function send(clip: VoiceClip) {
@@ -107,28 +113,62 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
     }
   }
 
-  async function stop(attempt: Capture, deliver: boolean) {
-    if (attempt.stopped || !attempt.prepared) return;
-    attempt.stopped = true;
+  function finalize(attempt: Capture, retain: boolean, completedUri?: string) {
+    if (attempt.finalizing) return attempt.finalizing;
     clearInterval(attempt.meter);
     clearTimeout(attempt.limit);
-    let temporary: string | null = null;
+    attempt.finalizing = Promise.resolve().then(async () => {
+      let temporary = completedUri ?? recorder.uri;
+      let retained: string | undefined;
+      try {
+        const status = recorder.getStatus();
+        temporary ||= status.url;
+        if (attempt.prepared && (status.canRecord || status.isRecording)) {
+          // Expo returns the native stop status on Android. Older clients return void.
+          const stopped = await recorder.stop() as { url?: string; durationMillis?: number } | undefined;
+          if (stopped && !stopped.url) retain = false;
+          temporary = stopped?.url || temporary || recorder.uri;
+          status.durationMillis = stopped?.durationMillis ?? status.durationMillis;
+        }
+        if (!retain || !attempt.started || !temporary) return;
+        const elapsed = Math.min(maximumVoiceMs, Date.now() - attempt.started);
+        const file = nativeVoice ? await nativeVoice.finalizeFile(temporary, maximumVoiceMs)
+          : { uri: temporary, durationMs: Math.min(maximumVoiceMs, status.durationMillis || elapsed) };
+        retained = file.uri;
+        const recorded = new File(file.uri);
+        if (!recorded.exists || !recorded.size || recorded.size > maximumVoiceBytes || file.durationMs > maximumVoiceMs)
+          throw new Error('无法读取完整录音。');
+        if (file.durationMs < minimumVoiceMs) {
+          if (focused.current) setError('按住久一点，再发送语音。');
+          remove(retained);
+          retained = undefined;
+          return;
+        }
+        return file;
+      } catch {
+        remove(retained);
+        retained = undefined;
+        if (focused.current && retain) setError('录音未能保存，请再录一次。');
+        // Stop again if getting status or issuing the first stop failed.
+        // The recorder may already be stopped by the platform.
+        try { if (recorder.getStatus().canRecord) await recorder.stop(); } catch { /* Native recorder no longer available. */ }
+      } finally {
+        if (temporary !== retained) remove(temporary);
+        await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+        releaseVoiceMicrophone(attempt);
+      }
+    });
+    return attempt.finalizing;
+  }
+
+  async function storeRecording(recording: RecordedFile) {
     let durable: string | undefined;
     let clip: VoiceClip | undefined;
     try {
-      const status = recorder.getStatus();
-      const durationMs = status.durationMillis;
-      temporary = recorder.uri ?? status.url;
-      await recorder.stop();
-      temporary = recorder.uri ?? temporary;
-      if (!deliver || !attempt.started || !status.isRecording || !temporary || !account) return;
-      if (durationMs < minimumVoiceMs || durationMs > maximumVoiceMs + 1000) {
-        if (focused.current) setError('按住久一点，再发送语音。');
-        return;
-      }
-      const input = new File(temporary);
+      if (!account) return;
+      const input = new File(recording.uri);
       const bytes = input.size;
-      if (!input.exists || !bytes || bytes > maximumVoiceBytes) throw new Error('这段录音不可用，请重新录制。');
+      if (!input.exists || !bytes || bytes > maximumVoiceBytes) throw new Error('录音文件无法读取。');
       const folder = new Directory(Paths.document, 'penlia-chat-voice', encodeURIComponent(account));
       folder.create({ intermediates: true, idempotent: true });
       const voiceId = randomUUID();
@@ -136,47 +176,56 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
       durable = output.uri;
       await input.copy(output);
       if (!output.exists || output.size !== bytes) throw new Error('未能完整保存录音。');
-      clip = { voiceId, uri: durable, bytes, durationMs: Math.round(durationMs) };
+      clip = { voiceId, uri: durable, bytes, durationMs: recording.durationMs };
+      await draft.save(() => clip!);
     } catch {
       remove(durable);
-      if (focused.current && deliver) setError('录音未能保存，请重新录制。');
-    } finally {
-      remove(temporary);
-      await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
-      if (mic === attempt) mic = undefined;
-    }
-    if (clip) {
-      saving.current = true;
-      // A release followed by navigation must retain the file for retry.
-      try { await draft.save(() => clip!); }
-      catch {
-        remove(clip.uri);
-        if (focused.current) setError('无法保存本机语音。');
-        return;
-      } finally { saving.current = false; }
-      await send(clip);
-    }
+      if (focused.current) setError('无法保存本机语音，请再试一次。');
+      return;
+    } finally { remove(recording.uri); }
+    await send(clip);
   }
 
   function finish(deliver: boolean) {
     const attempt = active.current;
     resetVisual();
-    if (!attempt || !attempt.requested) return;
+    if (!attempt?.requested) return;
     attempt.requested = false;
     active.current = undefined;
-    if (attempt.prepared) void stop(attempt, deliver && focused.current && AppState.currentState === 'active');
+    if (!attempt.prepared) return;
+    const accepted = deliver && focused.current && AppState.currentState === 'active';
+    saving.current = true;
+    void finalize(attempt, accepted).then(async (file) => {
+      if (!file) return;
+      if (accepted) await storeRecording(file);
+      else remove(file.uri);
+    }).finally(() => { saving.current = false; });
+  }
+
+  function reachLimit(attempt: Capture, url?: string) {
+    if (attempt.capped) return;
+    attempt.capped = true;
+    setCapped(true);
+    levels.value = quietBars;
+    void finalize(attempt, true, url);
   }
 
   const cancelRef = useRef(() => finish(false));
   cancelRef.current = () => finish(false);
-  onRecorderError.current = () => {
-    if (!active.current) return;
-    finish(false);
-    if (focused.current) setError('录音已中断。');
+  onRecorderStatus.current = (status) => {
+    const attempt = active.current;
+    if (!attempt?.started || attempt.finalizing) return;
+    if (status.hasError) {
+      finish(false);
+      if (focused.current) setError('录音已中断，可以重新录制。');
+    } else if (status.isFinished && status.url && Date.now() - attempt.started >= maximumVoiceMs - 180) {
+      reachLimit(attempt, status.url);
+    }
   };
   useFocusEffect(useCallback(() => {
     focused.current = true;
     setHeld(false);
+    setCapped(false);
     setSending(sendingRef.current);
     return () => { focused.current = false; cancelRef.current(); };
   }, [key]));
@@ -186,13 +235,13 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
   }, []);
 
   async function begin() {
-    if (!focused.current || AppState.currentState !== 'active' || active.current || mic || saving.current || draft.getLatest() || sendingRef.current || !latest.current || latest.current.disabled) {
+    if (!focused.current || AppState.currentState !== 'active' || active.current || saving.current || draft.getLatest() || sendingRef.current || !latest.current || latest.current.disabled) {
       resetVisual();
       return;
     }
-    const attempt: Capture = { prepared: false, stopped: false, requested: true };
+    const attempt: Capture = { prepared: false, requested: true };
+    if (!takeVoiceMicrophone(attempt)) { resetVisual(); return; }
     active.current = attempt;
-    mic = attempt;
     const stillHeld = () => attempt.requested && active.current === attempt && focused.current && AppState.currentState === 'active';
     setError('');
     try {
@@ -204,7 +253,6 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
         if (focused.current) setError(result.granted ? '麦克风已就绪，再按住输入框即可录音。' : '麦克风权限未开启，可在系统设置中授权。');
         return;
       }
-      stopVoicePlayback();
       await setAudioModeAsync({ allowsRecording: true, allowsBackgroundRecording: false, shouldPlayInBackground: false, interruptionMode: 'doNotMix' });
       if (!stillHeld()) return;
       await recorder.prepareToRecordAsync();
@@ -216,6 +264,10 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
       attempt.meter = setInterval(() => {
         try {
           const status = recorder.getStatus();
+          if (!status.isRecording && Date.now() - attempt.started! >= maximumVoiceMs - 180) {
+            reachLimit(attempt, status.url ?? undefined);
+            return;
+          }
           if (status.mediaServicesDidReset || !status.isRecording && Date.now() - attempt.started! > 240) {
             finish(false);
             if (focused.current) setError('录音已中断。');
@@ -226,18 +278,17 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
         } catch { finish(false); }
       }, 70);
       attempt.limit = setTimeout(() => {
-        finish(false);
-        if (focused.current) setError('录音已达到 60 秒上限，请分段录制。');
+        if (active.current === attempt && attempt.requested) reachLimit(attempt);
       }, maximumVoiceMs);
     } catch {
       finish(false);
       if (focused.current) setError('暂时无法使用麦克风，请稍后重试。');
     } finally {
       if (!stillHeld() || !attempt.started) {
-        if (attempt.prepared) await stop(attempt, false);
+        if (attempt.prepared) await finalize(attempt, false);
         else {
           await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
-          if (mic === attempt) mic = undefined;
+          releaseVoiceMicrophone(attempt);
         }
       }
     }
@@ -318,6 +369,6 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
     } catch { setError('暂时无法清理本机语音。'); }
   }
 
-  return { controls, gesture, native: !!nativeVoice, morph, cancelGlow, levels, held, enabled, sending, pending: draft.value, error: error || draft.error,
+  return { controls, gesture, capped, reload: draft.retry, loadError: draft.error, native: !!nativeVoice, morph, cancelGlow, levels, held, enabled, sending, pending: draft.value, error: error || draft.error,
     retry: () => { if (draft.value && !draft.value.uncertain) void send(draft.value); }, discard };
 }

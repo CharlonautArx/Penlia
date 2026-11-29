@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useAppearance } from '../../../components/appearance';
 import type { BackdropSource } from '../../../components/depth-glass';
@@ -12,24 +12,43 @@ type Material = { morph: SharedValue<number>; glow: SharedValue<number>; source?
 
 export function VoiceHighlights({ morph }: Pick<Material, 'morph'>) {
   const light = useAnimatedStyle(() => ({ opacity: morph.value }));
+  const reflection = useAnimatedStyle(() => ({ transform: [{ translateX: -30 * (1 - morph.value) }] }));
   return <Animated.View pointerEvents="none" aria-hidden style={[local.glint, light]}>
-    <LinearGradient colors={['#FFFFFF6B', '#BBDFFF14', '#81B6EF46']} locations={[0, .45, 1]}
-      start={{ x: 0, y: 0 }} end={{ x: .94, y: 1 }} style={StyleSheet.absoluteFill} />
+    <LinearGradient colors={['#FFFFFF84', '#FFFFFF15', '#81B6EF39']} locations={[0, .35, 1]}
+      start={{ x: .12, y: 0 }} end={{ x: .75, y: 1 }} style={StyleSheet.absoluteFill} />
+    <Animated.View style={[local.reflection, reflection]}>
+      <LinearGradient colors={['#FFFFFF00', '#FFFFFFAC', '#FFFFFF00']} locations={[0, .34, 1]}
+        start={{ x: 0, y: .5 }} end={{ x: 1, y: .5 }} style={StyleSheet.absoluteFill} />
+    </Animated.View>
+    <View style={local.rim} />
   </Animated.View>;
 }
 
 export function VoiceCancel({ morph, glow, source }: Material) {
-  const style = useAnimatedStyle(() => ({
-    opacity: morph.value, transform: [{ translateY: 7 * (1 - morph.value) }, { scale: .87 + morph.value * .13 + glow.value * .12 }],
+  const style = useAnimatedStyle(() => ({ opacity: morph.value }));
+  const shine = useAnimatedStyle(() => ({
+    opacity: .26 + glow.value * .6,
+    transform: [{ scale: 1 + glow.value * .09 }, { translateY: -glow.value * 1.5 }],
   }));
-  const shine = useAnimatedStyle(() => ({ opacity: glow.value * .76 }));
   return <Animated.View accessibilityLabel="取消录音区域" pointerEvents="none" style={[local.cancel, style]}>
     <FocusedGlass kind="cancel" source={source} />
-    <Animated.View style={[local.glint, shine]}>
-      <LinearGradient colors={['#FFFFFFDD', '#A3164E52']} style={StyleSheet.absoluteFill} />
-    </Animated.View>
-    <Icon name="close-outline" size={28} color="#721632C9" />
+    <View style={local.cancelClip}>
+      <Animated.View style={[local.cancelGlint, shine]}>
+        <LinearGradient colors={['#FFFFFFDC', '#FFFFFF00']} locations={[0, .85]}
+          start={{ x: 0, y: 0 }} end={{ x: .44, y: 1 }} style={StyleSheet.absoluteFill} />
+      </Animated.View>
+    </View>
+    <Icon name="close-outline" size={36} color="#7B263EC9" />
   </Animated.View>;
+}
+
+export function VoiceLimit() {
+  const { scheme } = useAppearance();
+  return <View pointerEvents="none" style={local.limit}>
+    <Text accessibilityLiveRegion="polite" style={[local.limitText, scheme === 'dark' && local.limitDark]}>
+      已录满 60 秒 · 松手发送，上滑取消
+    </Text>
+  </View>;
 }
 
 export const VoiceWave = memo(function VoiceWave({ morph, levels, held }: {
@@ -55,9 +74,18 @@ function VoiceBar({ levels, index, reduced, color }: {
 
 const local = StyleSheet.create({
   glint: { ...StyleSheet.absoluteFill, borderRadius: 26, overflow: 'hidden' },
+  reflection: { position: 'absolute', left: 13, right: 17, top: 1, height: 7 },
+  rim: { ...StyleSheet.absoluteFill, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#FFFFFFD9', borderLeftColor: '#FFFFFF77', borderRightColor: '#CAE2FF64', borderBottomColor: '#86ADD05C' },
+  cancelClip: { ...StyleSheet.absoluteFill, borderRadius: cancelDiameter / 2, overflow: 'hidden' },
+  cancelGlint: { ...StyleSheet.absoluteFill },
+  limit: { position: 'absolute', bottom: '100%', left: 0, right: 0, alignItems: 'center', marginBottom: 7 },
+  limitText: { color: '#183D54', backgroundColor: '#F9FCFFED', fontSize: 12,
+    borderRadius: 12, paddingHorizontal: 9, paddingVertical: 3 },
+  limitDark: { color: '#EBF7FF', backgroundColor: '#23344AEB' },
   wave: { ...StyleSheet.absoluteFill, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 3 },
   bar: { width: 3, height: 24, borderRadius: 2, opacity: .86 },
   cancel: { position: 'absolute', top: -cancelDiameter - cancelGap, left: '50%', marginLeft: -cancelDiameter / 2,
     width: cancelDiameter, height: cancelDiameter, borderRadius: cancelDiameter / 2, alignItems: 'center', justifyContent: 'center',
-    boxShadow: '0px 3px 11px #54203423' },
+    boxShadow: '0px 6px 16px #55263A16, 0px 1px 3px #55263A12' },
 });

@@ -15,6 +15,7 @@
       "supportsTablet": true
     },
     "android": {
+      "icon": "./assets/branding/penlia_android_icon.png",
       "package": "app.penlia.mobile",
       "allowBackup": false,
       "softwareKeyboardLayoutMode": "resize",

@@ -50,7 +50,9 @@ jobs:
             done
             ! grep -Fq 'INCOMPLETE' api35/checks.txt
             mkdir delivery
-            cp arm/Penlia-arm64-v8a.apk delivery/Penlia-0.1.15-arm64.apk
+            version=$(sed -n "s/^package: .*versionName='\([0-9][0-9.]*\)'.*$/\1/p" arm/badging.txt)
+            [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+            cp arm/Penlia-arm64-v8a.apk "delivery/Penlia-$version-arm64.apk"
             cp arm/{badging.txt,source.txt} api35/*.png api35/*.mp4 delivery/
             cp api35/checks.txt delivery/android-15.txt
             (cd delivery && sha256sum * > "$RUNNER_TEMP/SHA256SUMS.txt")
@@ -107,7 +109,8 @@ jobs:
           (cd delivery && sha256sum -c SHA256SUMS.txt)
           title='朋聊 · Liquid Glass 定向 Android 体验版'
           if [[ "$GITHUB_REF_NAME" == penlia-voice-preview-* ]]; then
-            title='朋聊 0.1.15 · 语音消息体验版'
+            version=$(sed -n "s/^package: .*versionName='\([0-9][0-9.]*\)'.*$/\1/p" delivery/badging.txt)
+            title="朋聊 $version · 语音体验版"
           fi
           printf '%s。安装包源码 %s。截图与录屏来自 Android 模拟器。\n' "$title" "$(cat delivery/source.txt)" > notes.md
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false --title "$title" --notes-file notes.md delivery/*

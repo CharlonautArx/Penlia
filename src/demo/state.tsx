@@ -84,11 +84,11 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       const message: VoiceItem = { ...item, id: item.voiceId, mine, timestamp: Date.now() };
       return media.save((current) => {
         const previous = current[peerId] ?? [];
-        return previous.some((line) => line.id === message.id) ? current : { ...current, [peerId]: [...previous, message].slice(-100) };
+        return previous.some((line) => line.id === message.id) ? current : { ...current, [peerId]: [...previous, message] };
       });
     }
     const message = { ...item, id: 'demo-media-' + messageSession.current + '-' + ++messageSequence.current, timestamp: Date.now(), mine };
-    media.update((current) => ({ ...current, [peerId]: [...(current[peerId] ?? []), message].slice(-100) }));
+    media.update((current) => ({ ...current, [peerId]: [...(current[peerId] ?? []), message].filter((row, index, rows) => row.kind === 'voice' || index >= rows.length - 100) }));
     if (!mine) setUnread((current) => ({ ...current, [peerId]: (current[peerId] ?? 0) + 1 }));
   }
 

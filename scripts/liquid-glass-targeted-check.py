@@ -670,7 +670,7 @@ def voice_review():
         launch()
         route('chat/demo-azhu')
         editor = find('消息', kind='android.widget.EditText')
-        cancel = (270, editor[1] - 94)
+        cancel = (270, editor[1] - 188)
         shell('dumpsys', 'gfxinfo', PKG, 'reset')
 
         def cancel_recording():
