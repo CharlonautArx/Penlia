@@ -185,6 +185,17 @@ jobs:
         run: |
           test "$(cat out/source.txt)" = "${{ steps.binary.outputs.source }}"
           sha256sum -c out/sha256.txt
+      - name: Retrieve the launcher-adjusted baseline for the isolated performance comparison
+        if: steps.binary.outputs.voice == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46232175333
+          name: liquid-glass-x86_64-b3ec14d5b9b1dc9c3b517b274a2e82e77ce7aabe
+          path: voice-baseline/
+      - name: Verify the voice performance baseline
+        if: steps.binary.outputs.voice == 'true'
+        run: sed 's#  out/#  voice-baseline/#' voice-baseline/sha256.txt | sha256sum -c
       - name: Retrieve the approved Liquid Glass simulator package
         if: steps.binary.outputs.voice != 'true' && steps.binary.outputs.chat != 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093

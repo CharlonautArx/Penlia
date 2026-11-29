@@ -761,8 +761,65 @@ def voice_review():
         raise SystemExit('Incomplete: ' + ', '.join(errors))
 
 
+def perf_counters(label):
+    report = shell('dumpsys', 'gfxinfo', PKG)
+    values = [line.strip() for line in report.splitlines() if any(key in line for key in
+              ('Total frames rendered:', 'Janky frames:', '50th percentile:', '90th percentile:'))]
+    assert any(line.startswith('Total frames rendered:') and int(line.rsplit(' ', 1)[-1]) > 15 for line in values)
+    for value in values:
+        log(label + ' ' + value)
+
+
+def voice_performance():
+    shell('wm', 'size', '540x1200')
+    shell('wm', 'density', '240')
+    shell('settings', 'put', 'global', 'hide_error_dialogs', '1')
+    shell('cmd', 'connectivity', 'airplane-mode', 'enable')
+    shell('svc', 'wifi', 'disable')
+    shell('am', 'force-stop', 'com.android.launcher3')
+    log(f'Android API {API}; offline; 540x1200 / 240dpi; screen recording off')
+    adb('push', str(Path(os.environ['RUNNER_TEMP']) / 'voice-touch.jar'), '/data/local/tmp/voice-touch.jar')
+    for label, apk in [('baseline-scroll', Path('voice-baseline/Penlia-x86_64.apk')), ('voice-build-scroll', APK)]:
+        adb('install', '-r', str(apk))
+        log(label + ' APK SHA-256 ' + sha256(apk.read_bytes()).hexdigest())
+        launch()
+        route('chat/demo-xiaoman')
+        time.sleep(.8)
+        swipe(850, 300, 350)
+        swipe(300, 850, 350)
+        shell('dumpsys', 'gfxinfo', PKG, 'reset')
+        for _ in range(6):
+            swipe(850, 300, 350)
+            swipe(300, 850, 350)
+        perf_counters(label)
+    shell('pm', 'grant', PKG, 'android.permission.RECORD_AUDIO')
+    route('chat/demo-azhu')
+    editor = find('消息', kind='android.widget.EditText')
+    tone = threading.Event()
+    finished = threading.Event()
+    errors = []
+    mic = threading.Thread(target=inject_test_microphone, args=(tone, finished, errors), daemon=True)
+    mic.start()
+    try:
+        time.sleep(.9)
+        touch = voice_touch([editor, (*editor, 12000)], canceled=True)
+        time.sleep(2)
+        shell('dumpsys', 'gfxinfo', PKG, 'reset')
+        for _ in range(5):
+            tone.set()
+            time.sleep(.6)
+            tone.clear()
+            time.sleep(.6)
+        perf_counters('voice-live-meter')
+        assert touch.wait(timeout=12) == 0
+        assert not errors, errors
+    finally:
+        finished.set()
+        mic.join(timeout=5)
+
+
 if '--voice' in sys.argv:
-    voice_review()
+    voice_performance()
     raise SystemExit(0)
 
 if '--launcher-comparison' in sys.argv:
