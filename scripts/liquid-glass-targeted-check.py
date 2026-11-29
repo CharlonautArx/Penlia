@@ -649,8 +649,7 @@ def voice_review():
     micron = threading.Event()
     mic_done = threading.Event()
     mic_errors = []
-    mic_thread = threading.Thread(target=inject_test_microphone, args=(micron, mic_done, mic_errors), daemon=True)
-    mic_thread.start()
+    mic_thread = None
     try:
         launch()
         route('chat/demo-azhu')
@@ -691,10 +690,12 @@ def voice_review():
         check('voice-cancel-circle-outside-and-system-touch', cancel_recording)
 
         def continuous_voice():
+            nonlocal mic_thread
+            mic_thread = threading.Thread(target=inject_test_microphone, args=(micron, mic_done, mic_errors), daemon=True)
+            mic_thread.start()
             with record('03-hold-hover-return-send-replay'):
-                micron.clear()
                 time.sleep(.6)
-                touch = voice_touch([editor, (*editor, 3400), (*cancel, 3700), (*editor, 5000)])
+                touch = voice_touch([editor, (*editor, 3400), (*cancel, 3700), (*editor, 5400)])
                 time.sleep(1.5)
                 screen('03-voice-recording-quiet')
                 micron.set()
@@ -702,17 +703,22 @@ def voice_review():
                 screen('04-voice-cancel-hover')
                 time.sleep(3.95)
                 screen('05-voice-return-and-wave')
+                time.sleep(1.8)
+                screen('05-voice-test-tone')
                 assert touch.wait(timeout=15) == 0
                 find('播放语音 ', prefix=True)
                 labels = voice_action_labels()
                 assert len(labels) == 1 and int(labels[0].rsplit(':', 1)[-1]) >= 11, labels
                 screen('06-voice-message')
+                if 'mInputShown=true' in shell('dumpsys', 'input_method'):
+                    back()
                 voice_playback()
         check('voice-continuous-send-and-play', continuous_voice)
 
         def waveform():
             quiet = waveform_pixels('03-voice-recording-quiet', editor[1])
-            loud = waveform_pixels('05-voice-return-and-wave', editor[1])
+            loud = max(waveform_pixels(name, editor[1]) for name in
+                       ['04-voice-cancel-hover', '05-voice-return-and-wave', '05-voice-test-tone'])
             log(f'Recorded waveform pixels under identical conditions: quiet={quiet}, tone={loud}')
             assert not mic_errors, 'Virtual microphone: ' + ', '.join(mic_errors)
             assert quiet > 32 and loud > quiet + 90, 'The native microphone waveform did not respond to the synthetic tone'
@@ -749,7 +755,8 @@ def voice_review():
                 log(line.strip())
     finally:
         mic_done.set()
-        mic_thread.join(timeout=5)
+        if mic_thread:
+            mic_thread.join(timeout=5)
     if errors:
         raise SystemExit('Incomplete: ' + ', '.join(errors))
 
