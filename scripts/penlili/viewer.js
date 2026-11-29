@@ -29,7 +29,7 @@ let targetMotion = new T.Vector2();
 let mood = '';
 let moodStart = 0;
 let pendingFeed = false;
-let lighting, audio;
+let lighting, audio, stageGradient;
 const signals = new Set();
 const irisMaterials = new Set();
 const expressionMeshes = [];
@@ -74,27 +74,49 @@ const lobes = [
   [0,.445,.03,.48,.41,.47,0,.40],
 ];
 
-const glslVec3 = values => 'vec3(' + values.map(value => Number(value).toFixed(4)).join(',') + ')';
-const cloudsGLSL = lobes.map(lobe =>
-  'mist(totals, p, ' + glslVec3(lobe.slice(0,3)) + ', ' + glslVec3(lobe.slice(3,6)) +
-  ', ' + glslVec3([0, 1, 2].map(channel => channel === lobe[6] ? lobe[7] : 0)) + ');'
-).join('\n');
+// Store the invariant optical density once. The shader samples it in 3D; the
+// view-dependent integration, tint, glow and touch deformation remain live.
+function densityField() {
+  const width=38,height=48,depth=29;
+  const rgba=new Uint8Array(width*height*depth*4);
+  for (let z=0;z<depth;z++) {
+    const pz=(z+.5)/depth*1.72-.86;
+    for (let y=0;y<height;y++) {
+      const py=(y+.5)/height*2.56-.32;
+      for (let x=0;x<width;x++) {
+        const px=(x+.5)/width*2.24-1.12;
+        const at=4*((z*height+y)*width+x);
+        const channels=[0,0,0];
+        for(const [cx,cy,cz,rx,ry,rz,channel,weight] of lobes) {
+          const v=((px-cx)/rx)**2+((py-cy)/ry)**2+((pz-cz)/rz)**2;
+          if(v<1.48) channels[channel]+=weight*Math.exp(-4.2*v)*(1-T.MathUtils.smoothstep(v,.75,1.48));
+        }
+        for(let c=0;c<3;c++) rgba[at+c]=Math.round(Math.min(1,channels[c]/2.55)*255);
+        rgba[at+3]=255;
+      }
+    }
+  }
+  const texture=new T.Data3DTexture(rgba,width,height,depth);
+  texture.format=T.RGBAFormat;
+  texture.minFilter=texture.magFilter=T.LinearFilter;
+  texture.unpackAlignment=1;
+  texture.needsUpdate=true;
+  return texture;
+}
 
 function makeHair(hairBone) {
   const material = new T.ShaderMaterial({
     uniforms: {
       eye: { value: new T.Vector3() }, time: { value: 0 }, pulse: { value: 0 },
-      wind: { value: new T.Vector2() }, eco: { value: false }, dark: { value: false },
+      wind: { value: new T.Vector2() }, eco: { value: false }, dark: { value: false }, field: { value: densityField() },
     },
     vertexShader: 'varying vec3 pt; void main(){pt=position+vec3(0.,.96,0.);gl_Position=projectionMatrix*modelViewMatrix*vec4(pt,1.);}',
-    fragmentShader: 'varying vec3 pt; uniform vec3 eye; uniform float time,pulse; uniform vec2 wind; uniform bool eco,dark;' + [
+    fragmentShader: 'varying vec3 pt; uniform vec3 eye; uniform float time,pulse; uniform vec2 wind; uniform bool eco,dark; uniform highp sampler3D field;' + [
       'vec2 interval(vec3 o,vec3 d,vec3 a,vec3 b){vec3 v=1./(d+sign(d)*.000001+vec3(.00000001));',
       'vec3 n=min((a-o)*v,(b-o)*v), f=max((a-o)*v,(b-o)*v);',
       'return vec2(max(max(n.x,n.y),n.z),min(min(f.x,f.y),f.z));}',
       'float headEntry(vec3 o,vec3 d){vec3 r=vec3(.71,.590,.505); vec3 p=(o-vec3(.032,-.534,0.))/r; vec3 v=d/r;',
       'float a=dot(v,v),b=dot(p,v),c=dot(p,p)-1.;float g=b*b-a*c;return g>0. ? (-b-sqrt(g))/a : 100.;}',
-      'void mist(inout vec3 w,vec3 p,vec3 c,vec3 r,vec3 hue){vec3 q=(p-c)/r;float v=dot(q,q);',
-      'if(v<1.48)w+=hue*exp(-4.2*v)*(1.-smoothstep(.75,1.48,v));}',
       'void main(){vec3 d=normalize(pt-eye);vec2 span=interval(eye,d,vec3(-1.12,-.32,-.86),vec3(1.12,2.24,.86));',
       'float t0=max(span.x,0.);float stop=headEntry(eye,d);float end=min(stop>0.?stop:100.,span.y);if(end<=t0)discard;',
       'float slices=eco?10.:17.;float stepSize=(end-t0)/slices;vec4 sum=vec4(0.);',
@@ -102,7 +124,7 @@ function makeHair(hairBone) {
       'float u=t0+(float(i)+.5)*stepSize;vec3 p=eye+d*u;',
       'float sway=max(0.,p.y)*.24; p.x-=sway*(sin(time*.85+p.y*2.7)*.092+wind.x);',
       'p.z-=sway*wind.y; p.y-=sin(time*1.2+p.x*3.)*.022;',
-      'vec3 totals=vec3(0.);', cloudsGLSL,
+      'vec3 totals=texture(field, (p-vec3(-1.12,-.32,-.86))/vec3(2.24,2.56,1.72)).rgb*2.55;',
       'float mass=totals.x+totals.y+totals.z;',
       'float soft=1.+.075*sin(p.x*15.+p.y*8.+sin(p.z*11.))*sin(p.z*13.-p.y*6.);',
       'float a=1.-exp(-mass*stepSize*(dark?5.8:5.1)*soft);',
@@ -165,6 +187,23 @@ function makeStars(hairBone) {
   return result;
 }
 
+function placeBackdrop() {
+  const color = (r,g,b) => new T.Vector3(r/255,g/255,b/255);
+  const day = [color(249,243,246),color(238,245,247),color(245,240,249)];
+  const night = [color(41,38,50),color(34,45,60),color(38,31,48)];
+  const material = new T.ShaderMaterial({
+    uniforms:{ stops:{value:day} },
+    vertexShader:'varying vec2 planeUv;void main(){planeUv=uv;gl_Position=vec4(position.xy,.999,1.);}',
+    fragmentShader:'varying vec2 planeUv;uniform vec3 stops[3];void main(){float t=1.-planeUv.y;gl_FragColor=vec4(t<.5?mix(stops[0],stops[1],2.*t):mix(stops[1],stops[2],2.*t-1.),1.);}',
+    depthWrite:false,depthTest:false,toneMapped:false,
+  });
+  const background=new T.Mesh(new T.PlaneGeometry(2,2),material);
+  background.frustumCulled=false;
+  background.renderOrder=-10;
+  stage.add(background);
+  return dark=>{material.uniforms.stops.value=dark?night:day;};
+}
+
 function placeShadow() {
   const bitmap = document.createElement('canvas');
   bitmap.width = bitmap.height = 128;
@@ -178,7 +217,7 @@ function placeShadow() {
   ctx.fillRect(0,0,128,128);
   const mat = new T.MeshBasicMaterial({ map:new T.CanvasTexture(bitmap), transparent:true, depthWrite:false, toneMapped:false });
   const plane=new T.Mesh(new T.PlaneGeometry(2.5,2.07), mat);
-  plane.rotation.x=-Math.PI/2;
+  plane.rotation.x=-Math.PI/2+.13;
   plane.position.set(0,floorY,.05);
   stage.add(plane);
 }
@@ -372,7 +411,7 @@ function animate(dt) {
 function resize() {
   const w=canvas.clientWidth||360,h=canvas.clientHeight||400;
   const eco = modes.eco || automaticEco;
-  const pixel=Math.min(devicePixelRatio || 1,eco?1.0:1.45,Math.sqrt((eco?112000:252000)/(w*h)));
+  const pixel=Math.min(devicePixelRatio || 1,eco?.90:1.45,Math.sqrt((eco?93000:252000)/(w*h)));
   renderer.setPixelRatio(pixel);
   renderer.setSize(w,h,false);
   const extent=Math.max(2.48,1.24*h/w);
@@ -537,6 +576,7 @@ window.addEventListener('pagehide',()=>{
   });
   mixer?.stopAllAction();
   void audio?.close().catch(()=>{});
+  hair?.material.uniforms.field.value.dispose();
   renderer.dispose();
 });
 canvas.addEventListener('webglcontextlost', event=>{
@@ -548,8 +588,8 @@ canvas.addEventListener('webglcontextlost', event=>{
 
 async function boot() {
   try {
-    renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'low-power'});
-    renderer.setClearColor(0,0);
+    renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:true,powerPreference:'low-power'});
+    renderer.setClearColor(0xf9f3f6,1);
     renderer.toneMapping=T.ACESFilmicToneMapping;
     renderer.toneMappingExposure=1.39;
     stage=new T.Scene();
@@ -567,8 +607,10 @@ async function boot() {
     const bounce=new T.DirectionalLight(0xffe0cc,.52);
     bounce.position.set(0,.25,6);
     stage.add(sky,main,fill,rim,bounce);
+    stageGradient=placeBackdrop();
     lighting=()=>{
       renderer.toneMappingExposure=modes.dark?1.06:1.18;
+      stageGradient(modes.dark);
       hair.material.uniforms.dark.value=modes.dark;
       stars.material.uniforms.dark.value=modes.dark;
       document.documentElement.dataset.scheme=modes.dark?'dark':'light';
