@@ -568,8 +568,8 @@ def wait_for_playing(expected):
     raise AssertionError(f'Android audio subsystem expected playing={expected}')
 
 
-def voice_playback(replay=True):
-    x, y = find('播放语音 ', prefix=True)
+def voice_playback(replay=True, label='播放语音 '):
+    x, y = find(label, prefix=label.endswith(' '))
     shell('input', 'tap', str(x), str(y))
     wait_for_playing(True)
     time.sleep(.45)
@@ -941,16 +941,16 @@ def voice_stress():
         old = clips('demo-linlu')
         assert not old
         for index in range(24):
-            send_hold('消息')
+            send_hold('消息', 3200 if index in {4, 11, 17} else 1650)
             if index in {4, 11, 17}:
-                voice_playback(replay=False)
+                voice_playback(replay=False, label='播放语音 0:03')
                 send_hold('消息', cancel=True)
                 shell('am', 'force-stop', PKG)
                 launch()
                 route('chat/demo-linlu')
         assert len(clips('demo-linlu')) == 24
         for seconds in (1, 2, 4, 10, 30):
-            send_hold('消息', seconds * 1000 + 110)
+            send_hold('消息', seconds * 1000 + 200)
         assert len(clips('demo-linlu')) == 29
         at_limit('消息', False)
         values = clips('demo-linlu')
@@ -977,9 +977,9 @@ def voice_stress():
         route('group/preview-weekend')
         old = clips('preview-weekend', True)
         for index in range(30):
-            send_hold('群消息')
+            send_hold('群消息', 3200 if index in {5, 12, 19, 26} else 1650)
             if index in {5, 12, 19, 26}:
-                voice_playback(replay=False)
+                voice_playback(replay=False, label='播放语音 0:03')
                 send_hold('群消息', cancel=True)
             if index in {9, 20}:
                 shell('am', 'force-stop', PKG)
