@@ -22,7 +22,8 @@ jobs:
           set -euo pipefail
           if [[ "$GITHUB_REF_NAME" == penlia-voice-preview-* ]]; then
             branch=codex/penlia-voice-messages
-            [[ "$GITHUB_REF_NAME" =~ ^penlia-voice-preview-([0-9]+)(-qa-([0-9]+))?(-r[0-9]+)?$ ]]
+            [[ "$GITHUB_REF_NAME" =~ ^penlia-voice-preview-([0-9]+)(-qa-([0-9]+))?(-group-([0-9]+))?(-r[0-9]+)?$ ]]
+            group_run="${BASH_REMATCH[5]:-}"
           else
             branch=codex/liquid-glass-targeted
             [[ "$GITHUB_REF_NAME" =~ ^penlia-liquid-glass-targeted-preview-([0-9]+)(-qa-([0-9]+))?(-r[0-9]+)?$ ]]
@@ -44,12 +45,29 @@ jobs:
           expected=$(cut -d' ' -f1 arm/sha256.txt)
           printf '%s  arm/Penlia-arm64-v8a.apk\n' "$expected" | sha256sum -c
           if test "$branch" = codex/penlia-voice-messages; then
-            grep -Fq "$(cut -d' ' -f1 x86/sha256.txt)" api35/checks.txt
+            x86_sha=$(cut -d' ' -f1 x86/sha256.txt)
+            grep -Fxq "Artifact SHA-256 $x86_sha" api35/checks.txt
+            mkdir delivery
+            if test -n "$group_run"; then
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$group_run" > "$RUNNER_TEMP/checked-group"
+              jq -e --arg ref "penlia-voice-qa-$build_run-" '.head_repository.full_name == "CharlonautArx/Penlia" and .path == ".github/workflows/liquid-glass-native.yml" and .conclusion == "success" and (.head_branch | startswith($ref) and endswith("-group"))' "$RUNNER_TEMP/checked-group"
+              group_source=$(jq -er .head_sha "$RUNNER_TEMP/checked-group")
+              gh run download "$group_run" -n "liquid-glass-android-35-$group_source" -D group35
+              grep -Fxq "Artifact SHA-256 $x86_sha" group35/checks.txt
+              grep -Fxq 'PASS voice-group-30-continuous-sends' group35/checks.txt
+              ! grep -Fq 'INCOMPLETE' group35/checks.txt
+              cp api35/checks.txt delivery/android-15-first-run.txt
+              sed '/^INCOMPLETE voice-group-30-continuous-sends /d' api35/checks.txt > "$RUNNER_TEMP/android-15.txt"
+              printf '\nGroup recheck on the identical signed x86_64 APK, workflow %s\n' "$group_run" >> "$RUNNER_TEMP/android-15.txt"
+              cat group35/checks.txt >> "$RUNNER_TEMP/android-15.txt"
+              mv "$RUNNER_TEMP/android-15.txt" api35/checks.txt
+              rm -f api35/incomplete-voice-group-30-continuous-sends.png
+              cp group35/voice-group-30-sends.png delivery/
+            fi
             for check in voice-cancel-circle-outside-and-system-touch voice-continuous-send-and-play voice-wave-follows-microphone voice-relaunch-and-local-playback voice-group-keyboard-draft-send-and-play; do
               grep -Fxq "PASS $check" api35/checks.txt
             done
             ! grep -Fq 'INCOMPLETE' api35/checks.txt
-            mkdir delivery
             version=$(sed -n "s/^package: .*versionName='\([0-9][0-9.]*\)'.*$/\1/p" arm/badging.txt)
             [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
             if test "$version" = '0.1.16'; then

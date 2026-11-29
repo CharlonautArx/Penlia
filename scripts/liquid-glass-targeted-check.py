@@ -815,7 +815,10 @@ def send_hold(label, milliseconds=1650, cancel=False):
     if 'mInputShown=true' in shell('dumpsys', 'input_method'):
         back()
     editor = find(label, kind='android.widget.EditText')
-    event = voice_touch([editor, (*editor, milliseconds)], canceled=cancel)
+    points = [editor, (*editor, milliseconds)]
+    if cancel:
+        points.append((270, editor[1] - 188, 400))
+    event = voice_touch(points)
     assert event.wait(timeout=milliseconds / 1000 + 10) == 0
     time.sleep(.5)
 
@@ -874,7 +877,7 @@ def legacy_voice_and_launcher():
     log('PASS voice-legacy-null-recovery')
 
 
-def voice_stress():
+def voice_stress(group_only=False):
     def clips(room, group=False):
         return collect_voice(room, group)
 
@@ -915,7 +918,8 @@ def voice_stress():
         finally:
             shell('mv', held_path, path)
         check_files(clips('demo-xiaoman'))
-    check('voice-file-read-error-and-interruption-recovery', regression_unreadable_file)
+    if not group_only:
+        check('voice-file-read-error-and-interruption-recovery', regression_unreadable_file)
 
     def at_limit(label, cancel, existing):
         if 'mInputShown=true' in shell('dumpsys', 'input_method'):
@@ -991,7 +995,8 @@ def voice_stress():
         assert clips('demo-linlu') == values
         log('PASS voice-cap-cancel')
         log('Direct chat: 30 new unique, readable voice files verified in offline storage.')
-    check('voice-direct-30-continuous-sends', direct_stress)
+    if not group_only:
+        check('voice-direct-30-continuous-sends', direct_stress)
 
     def group_stress():
         shell('am', 'force-stop', PKG)
@@ -1017,6 +1022,23 @@ def voice_stress():
         screen('voice-group-30-sends')
         log('Group chat: 30 new unique, readable voice files verified in offline storage.')
     check('voice-group-30-continuous-sends', group_stress)
+
+if '--voice-stress-group' in sys.argv:
+    adb('install', '-r', str(APK))
+    adb('push', str(Path(os.environ['RUNNER_TEMP']) / 'voice-touch.jar'), '/data/local/tmp/voice-touch.jar')
+    shell('wm', 'size', '540x1200')
+    shell('wm', 'density', '240')
+    shell('cmd', 'uimode', 'night', 'no')
+    shell('cmd', 'connectivity', 'airplane-mode', 'enable')
+    shell('svc', 'wifi', 'disable')
+    shell('settings', 'put', 'global', 'hide_error_dialogs', '1')
+    shell('pm', 'grant', PKG, 'android.permission.RECORD_AUDIO')
+    adb('root')
+    adb('wait-for-device')
+    log(f'Android API {API}; offline; 540x1200 / 240dpi')
+    log('Artifact SHA-256 ' + sha256(APK.read_bytes()).hexdigest())
+    voice_stress(group_only=True)
+    raise SystemExit(1 if errors else 0)
 
 if '--voice' in sys.argv:
     refining = Path('voice-legacy/Penlia-x86_64.apk').is_file()

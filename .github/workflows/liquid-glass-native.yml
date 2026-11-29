@@ -147,11 +147,13 @@ jobs:
           set -euo pipefail
           chat=false
           voice=false
+          group_only=false
           if test "$GITHUB_REF_NAME" = codex/penlia-voice-messages; then voice=true; fi
           if test "$GITHUB_REF_NAME" = codex/penlia-chat-color-swipe; then chat=true; fi
           if test "$GITHUB_REF_TYPE" = tag; then
-            if [[ "$GITHUB_REF_NAME" =~ ^penlia-voice-qa-([0-9]+)-r[0-9]+$ ]]; then
+            if [[ "$GITHUB_REF_NAME" =~ ^penlia-voice-qa-([0-9]+)-r[0-9]+(-group)?$ ]]; then
               voice=true
+              if test "${BASH_REMATCH[2]}" = '-group'; then group_only=true; fi
               branch=codex/penlia-voice-messages
             elif [[ "$GITHUB_REF_NAME" =~ ^penlia-chat-color-swipe-qa-([0-9]+)(-r[0-9]+)?(-launcher)?$ ]]; then
               chat=true
@@ -175,6 +177,7 @@ jobs:
           echo "source=$client" >> "$GITHUB_OUTPUT"
           echo "chat=$chat" >> "$GITHUB_OUTPUT"
           echo "voice=$voice" >> "$GITHUB_OUTPUT"
+          echo "group-only=$group_only" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: liquid-glass-x86_64-${{ steps.binary.outputs.source }}
@@ -187,7 +190,7 @@ jobs:
           sha256sum -c out/sha256.txt
       - name: Identify the voice lifecycle upgrade
         id: voice_upgrade
-        if: steps.binary.outputs.voice == 'true'
+        if: steps.binary.outputs.voice == 'true' && steps.binary.outputs.group-only != 'true'
         run: |
           if grep -Fq "versionCode='28'" out/badging.txt; then
             echo 'verify=true' >> "$GITHUB_OUTPUT"
@@ -296,7 +299,7 @@ jobs:
           profile: pixel_6
           disable-animations: false
           emulator-options: -gpu host -timezone Asia/Shanghai -no-skin -skin 540x1200 -memory 3072 -cores 4 -feature -Vulkan ${{ steps.binary.outputs.voice == 'true' && '-grpc 8554 -grpc-use-token' || '-noaudio' }} -no-boot-anim -no-snapshot -camera-back emulated -camera-front emulated
-          script: /usr/bin/python3 scripts/liquid-glass-targeted-check.py out/Penlia-x86_64.apk evidence ${{ env.LAUNCHER_REVIEW == 'true' && '--launcher-comparison' || (steps.binary.outputs.voice == 'true' && '--voice' || steps.binary.outputs.chat == 'true' && '--chat-colors' || '') }}
+          script: /usr/bin/python3 scripts/liquid-glass-targeted-check.py out/Penlia-x86_64.apk evidence ${{ steps.binary.outputs.group-only == 'true' && '--voice-stress-group' || env.LAUNCHER_REVIEW == 'true' && '--launcher-comparison' || (steps.binary.outputs.voice == 'true' && '--voice' || steps.binary.outputs.chat == 'true' && '--chat-colors' || '') }}
       - name: Scan the evidence allowlist
         id: scan_evidence
         if: always()
