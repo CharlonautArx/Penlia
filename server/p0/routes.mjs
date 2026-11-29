@@ -147,10 +147,11 @@ export async function p0Routes(route, { user, tokenHash, query, headers, sourceI
     case 'POST /v1/moments':
       await rateLimit('p0-moments:' + id, 25, 60);
       return result(await publishMoment(id, await readBody()), 201);
+    case 'POST /v1/chat-voice':
     case 'POST /v1/moment-media':
       await rateLimit('p0-upload-user:' + id, 45, 60);
       await rateLimit('p0-upload-net:' + sourceIp, 100, 60);
-      return result({ media: await postMedia(id, await readBody()) }, 201);
+      return result({ media: await postMedia(id, await readBody(), route === 'POST /v1/chat-voice') }, 201);
     case 'GET /v1/privacy/devices': {
       const { rows } = await pool.query(
         `SELECT encode(sha256(convert_to('device:'||s.token_hash,'UTF8')),'hex') AS id,

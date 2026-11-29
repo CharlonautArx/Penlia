@@ -101,7 +101,7 @@ export function offlineRequest(store: Rows, path: string, method: string, body: 
       notes: '', location: '', tags: [], state: 'done', scope: 'private', media: [], createdAt: now(),
     }, { ...owner, author: demoUser.name }));
   }
-  if (root === 'moment-media') {
+  if (root === 'moment-media' || root === 'chat-voice') {
     if (get) throw new Error(unavailable);
     if (remove) {
       const media = find('media', area);
@@ -110,8 +110,10 @@ export function offlineRequest(store: Rows, path: string, method: string, body: 
       return {};
     }
     const mime = String(body.mime);
-    const bytes = mime === 'video/mp4' ? 20 * 1024 * 1024 : 4 * 1024 * 1024;
-    if (!['image/jpeg', 'image/png', 'video/mp4'].includes(mime) || typeof body.base64 !== 'string'
+    const voice = root === 'chat-voice';
+    const durationMs = Number(body.durationMs);
+    const bytes = voice ? 1024 * 1024 : mime === 'video/mp4' ? 20 * 1024 * 1024 : 4 * 1024 * 1024;
+    if (!(voice ? mime === 'audio/mp4' && Number.isInteger(durationMs) && durationMs >= 350 && durationMs <= 61000 : ['image/jpeg', 'image/png', 'video/mp4'].includes(mime)) || typeof body.base64 !== 'string'
         || body.base64.length > Math.ceil(bytes / 3) * 4) throw new Error('无法保存该本机附件。');
     const asset = String(body.clientId);
     const existing = find('media', asset);
@@ -121,7 +123,7 @@ export function offlineRequest(store: Rows, path: string, method: string, body: 
     if (Platform.OS !== 'web') {
       const directory = new Directory(Paths.document, 'demo-media');
       directory.create({ idempotent: true, intermediates: true });
-      const file = new File(directory, asset + (mime === 'video/mp4' ? '.mp4' : mime === 'image/png' ? '.png' : '.jpg'));
+      const file = new File(directory, asset + (voice ? '.m4a' : mime === 'video/mp4' ? '.mp4' : mime === 'image/png' ? '.png' : '.jpg'));
       file.write(body.base64, { encoding: 'base64' });
       demoUri = file.uri;
     }
@@ -134,7 +136,7 @@ export function offlineRequest(store: Rows, path: string, method: string, body: 
         demoThumbnail = file.uri;
       }
     }
-    return { media: save('media', { id: asset, mime, demoUri, demoThumbnail }) };
+    return { media: save('media', { id: asset, mime, demoUri, demoThumbnail, ...(voice && { durationMs }) }) };
   }
 
   if (root === 'privacy') {
@@ -231,7 +233,10 @@ export function offlineRequest(store: Rows, path: string, method: string, body: 
       const reply = body.replyTo ? lines.find((line) => line.id === body.replyTo && !line.recalled) : undefined;
       const record = body.recordId ? find('chatRecords', String(body.recordId)) : undefined;
       if (body.replyTo && !reply || body.recordId && record?.groupId !== area) throw new Error('无法使用这条聊天记录。');
-      return save('groupLines', add(body, { groupId: area, senderId: self, name: demoUser.name, sentAt: now(), media: assetRefs(),
+      const media = assetRefs() as Row[];
+      if (media.some((asset) => asset.mime === 'audio/mp4') && (media.length !== 1 || body.content || body.recordId))
+        throw new Error('请单独发送语音。');
+      return save('groupLines', add(body, { groupId: area, senderId: self, name: demoUser.name, sentAt: now(), media,
         quote: reply && { id: reply.id, author: reply.name, body: String(reply.content || (reply.recordId ? '[聊天记录]' : '[附件]')).slice(0, 180) } }));
     }
   }

@@ -41,7 +41,7 @@ export const collectionReadable = (collection, viewer) => `(${activeMember(colle
 export const contributionReadable = (contribution, viewer) => `(${contribution}.removed_at IS NULL
   AND NOT ${blocked(contribution + '.author_id', viewer)} AND NOT ${restricted(contribution + '.author_id', viewer)})`;
 
-export const unusedMedia = (alias) => `(${alias}.moment_id IS NULL AND ${alias}.group_message_id IS NULL AND ${alias}.comment_id IS NULL AND ${alias}.chat_record_id IS NULL
+export const unusedMedia = (alias, includeVoice = false) => `(${includeVoice ? '' : alias + ".mime<>'audio/mp4' AND "}${alias}.moment_id IS NULL AND ${alias}.group_message_id IS NULL AND ${alias}.comment_id IS NULL AND ${alias}.chat_record_id IS NULL
  AND NOT EXISTS(SELECT 1 FROM p1_contribution_media link WHERE link.media_id=${alias}.id)
  AND NOT EXISTS(SELECT 1 FROM p2_assets pa WHERE pa.media_id=${alias}.id)
  AND NOT EXISTS(SELECT 1 FROM p3_media px WHERE px.media_id=${alias}.id))`;

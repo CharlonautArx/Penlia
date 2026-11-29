@@ -1,9 +1,10 @@
 import { File } from 'expo-file-system';
 import { apiOrigin } from '../../services/api';
 import { nativePhotoUri, readLocalPhoto } from '../space/media';
+import type { VoiceMedia } from './voice/model';
 import type { Media } from '../moments/media';
 
-export type RecordAsset = { mime: Media['mime']; photoId?: string; uri?: string; protectedId?: string; load?: () => Promise<string> };
+export type RecordAsset = { mime: Media['mime'] | VoiceMedia['mime']; durationMs?: number; photoId?: string; uri?: string; protectedId?: string; load?: () => Promise<string> };
 const limit = 4 * 1024 * 1024;
 
 export async function readRecordAsset(asset: RecordAsset, token?: string) {
@@ -31,6 +32,7 @@ export async function readRecordAsset(asset: RecordAsset, token?: string) {
   });
 }
 
-export function recordAsset(media: Media): RecordAsset {
-  return { mime: media.mime, uri: media.demoUri, protectedId: media.id };
+export function recordAsset(media: Media | VoiceMedia): RecordAsset {
+  return { mime: media.mime, uri: media.demoUri, protectedId: media.id,
+    durationMs: media.mime === 'audio/mp4' ? media.durationMs : undefined };
 }

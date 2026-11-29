@@ -23,6 +23,7 @@ function safeFile(candidate?: string) {
 }
 
 export function cachedAttachment(connection: ImConnection, message: ChatMessage | undefined, thumbnail = false) {
+  if (typeof connection.sdk.ChatVoiceMessageBody === 'function' && message?.body instanceof connection.sdk.ChatVoiceMessageBody) return safeFile(message.body.localPath);
   if (message?.body instanceof connection.sdk.ChatVideoMessageBody || message?.body instanceof connection.sdk.ChatFileMessageBody) return safeFile(message.body.localPath);
   if (!(message?.body instanceof connection.sdk.ChatImageMessageBody)) return undefined;
   const { localPath, thumbnailLocalPath } = message.body;
@@ -37,11 +38,12 @@ export class SendRejected extends Error {
 export async function deliverPeerMessage(connection: ImConnection, peer: string, value: PendingMessage,
   previous?: ChatMessage, onProgress?: (value: number) => void) {
   const { client } = connection;
-  const local = value.kind==='image'?nativePhotoUri(value.photoId):value.kind==='video'?safeFile(value.uri) ?? (value.videoId && nativePhotoUri(value.videoId)):undefined;
+  const local = value.kind === 'image' ? nativePhotoUri(value.photoId) : value.kind === 'voice' ? safeFile(value.uri)
+    : value.kind === 'video' ? safeFile(value.uri) ?? (value.videoId && nativePhotoUri(value.videoId)) : undefined;
   const message = previous ?? buildPeerMessage(connection, peer, value, local);
   const submitted = message;
   return new Promise<ChatMessage>((resolve, reject) => {
-    const interval = value.kind === 'image' || value.kind === 'video' ? 50_000 : 20_000;
+    const interval = value.kind === 'image' || value.kind === 'video' || value.kind === 'voice' ? 50_000 : 20_000;
     const confirmationTimeout = () => setTimeout(() => reject(new UnknownDelivery('暂未确认送达，请先查看会话，以免重复发送。')), interval);
     let timeout = confirmationTimeout();
     let latestProgress = -1;
@@ -67,7 +69,8 @@ export async function fetchAttachment(connection: ImConnection, message: ChatMes
   if (have) return have;
   const {sdk}=connection;
   if (!(message.body instanceof sdk.ChatImageMessageBody || message.body instanceof sdk.ChatVideoMessageBody)
-    && !(message.body instanceof sdk.ChatFileMessageBody) || !easemobAttachmentUrl(message.body.remotePath)) {
+    && !(message.body instanceof sdk.ChatFileMessageBody)
+    && !(typeof sdk.ChatVoiceMessageBody === 'function' && message.body instanceof sdk.ChatVoiceMessageBody) || !easemobAttachmentUrl(message.body.remotePath)) {
     throw new Error('媒体附件地址无法校验。');
   }
   return new Promise<string>((resolve, reject) => {

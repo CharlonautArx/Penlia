@@ -5,7 +5,7 @@ import { assertAllowed } from '../p1/enforcement-access.mjs';
 import { areFriends, blocked, lockUsers, related } from './access.mjs';
 
 const missing = () => new HttpError(404, '找不到可查看的聊天记录。');
-const kind = ['text', 'image', 'video', 'location'];
+const kind = ['text', 'image', 'video', 'voice', 'location'];
 export const recordReadable = (r, user) => `(${r}.owner_id=${user}
   OR (${r}.peer_id=${user} AND ${related(user, r + '.owner_id')})
   OR (${r}.group_id IS NOT NULL AND NOT ${blocked(user, r + '.owner_id')} AND EXISTS(
@@ -18,7 +18,7 @@ function recordLines(input) {
     if (!line || !kind.includes(line.kind) || !Number.isFinite(line.time) || line.time < 0 || line.time > 8.64e15)
       throw new HttpError(400, '消息格式无效。');
     const assets = line.mediaIds ?? [];
-    if (!Array.isArray(assets) || assets.length > 6) throw new HttpError(400, '附件数量超出限制。');
+    if (!Array.isArray(assets) || assets.length > 6 || (line.kind === 'voice' && assets.length !== 1)) throw new HttpError(400, '附件数量超出限制。');
     return {
       kind: line.kind, time: line.time, author: cleanText(line.author, 80, true),
       authorId: line.authorId ? readId(line.authorId) : undefined,
@@ -49,15 +49,18 @@ export async function saveChatRecord(user, body) {
       'INSERT INTO chat_records(owner_id,client_id,peer_id,group_id,lines) VALUES($1,$2,$3,$4,$5) RETURNING id',
       [user, client, peer, group, JSON.stringify(lines)]);
     const attached = await db.query(`UPDATE private_media b SET chat_record_id=$3 WHERE b.owner_id=$1 AND b.id=ANY($2::uuid[])
-      AND ${unusedMedia('b')} AND b.created_at>now()-interval '1 day'`, [user, ids, saved.id]);
+      AND ${unusedMedia('b', true)} AND b.created_at>now()-interval '1 day' RETURNING b.id,b.mime`, [user, ids, saved.id]);
     if (attached.rowCount !== ids.length) throw missing();
+    const voice = new Set(attached.rows.filter((asset) => asset.mime === 'audio/mp4').map((asset) => asset.id));
+    if (lines.some((line) => line.mediaIds.some((id) => voice.has(id) !== (line.kind === 'voice'))))
+      throw new HttpError(400, '语音附件类型不匹配。');
     return saved;
   });
 }
 
 export async function getChatRecord(user, id) {
   const { rows: [row] } = await pool.query(`SELECT r.lines, (SELECT max(i.created_at) FROM p2_items i WHERE i.chat_record_id=r.id AND i.owner_id=$1) AS "savedAt",
-    coalesce((SELECT jsonb_agg(jsonb_build_object('id',b.id,'mime',b.mime))
+    coalesce((SELECT jsonb_agg(jsonb_build_object('id',b.id,'mime',b.mime,'durationMs',b.duration_ms))
     FROM private_media b WHERE b.chat_record_id=r.id),'[]'::jsonb) AS media FROM chat_records r WHERE r.id=$2 AND ${recordReadable('r','$1::uuid')}`,
     [user, readId(id)]);
   if (!row) throw missing();

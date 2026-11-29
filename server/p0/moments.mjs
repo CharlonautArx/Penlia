@@ -353,19 +353,27 @@ function* mp4Boxes(data, start, end) {
   }
 }
 
-function shortMp4(data) {
+function mp4Duration(data, limit, audioOnly = false) {
   const boxes = [...mp4Boxes(data, 0, data.length)];
-  if (boxes[0]?.kind !== 'ftyp' || !boxes.some((box) => box.kind === 'mdat')) return false;
+  if (boxes[0]?.kind !== 'ftyp' || !boxes.some((box) => box.kind === 'mdat')) return undefined;
   const movie = boxes.find((box) => box.kind === 'moov');
-  if (!movie) return false;
-  const header = [...mp4Boxes(data, movie.start, movie.end)].find((box) => box.kind === 'mvhd');
-  if (!header) return false;
+  if (!movie) return undefined;
+  const children = [...mp4Boxes(data, movie.start, movie.end)];
+  if (audioOnly) {
+    const tracks = children.filter((box) => box.kind === 'trak');
+    if (tracks.length !== 1) return;
+    const media = [...mp4Boxes(data, tracks[0].start, tracks[0].end)].find((box) => box.kind === 'mdia');
+    const handler = media && [...mp4Boxes(data, media.start, media.end)].find((box) => box.kind === 'hdlr');
+    if (!handler || handler.end - handler.start < 12 || data.toString('ascii', handler.start + 8, handler.start + 12) !== 'soun') return;
+  }
+  const header = children.find((box) => box.kind === 'mvhd');
+  if (!header) return undefined;
   const version = data[header.start];
   const wide = version === 1;
-  if ((version !== 0 && !wide) || header.end - header.start < (wide ? 32 : 20)) return false;
+  if ((version !== 0 && !wide) || header.end - header.start < (wide ? 32 : 20)) return undefined;
   const timescale = BigInt(data.readUInt32BE(header.start + (wide ? 20 : 12)));
   const duration = wide ? data.readBigUInt64BE(header.start + 24) : BigInt(data.readUInt32BE(header.start + 16));
-  return timescale > 0n && duration > 0n && duration <= timescale * 30n;
+  if (timescale > 0n && duration > 0n && duration <= timescale * BigInt(limit)) return Number(duration * 1000n / timescale);
 }
 
 function mediaType(data) {
@@ -373,12 +381,12 @@ function mediaType(data) {
     return 'image/jpeg';
   if (data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) && data.toString('ascii', 12, 16) === 'IHDR')
     return 'image/png';
-  if (shortMp4(data)) return 'video/mp4';
+  if (mp4Duration(data, 30) !== undefined) return 'video/mp4';
 }
 
-export async function postMedia(userId, input) {
+export async function postMedia(userId, input, voiceOnly = false) {
   const clientId = readId(input.clientId);
-  const limit = input.mime === 'video/mp4' ? momentVideoLimit : mediaLimit;
+  const limit = voiceOnly ? 1024 * 1024 : input.mime === 'video/mp4' ? momentVideoLimit : mediaLimit;
   if (
     typeof input.base64 !== 'string' ||
     input.base64.length > Math.ceil(limit / 3) * 4 ||
@@ -387,8 +395,10 @@ export async function postMedia(userId, input) {
     throw new HttpError(413, '文件超过 ' + limit / 1024 / 1024 + ' MB 或格式无效。');
   const data = Buffer.from(input.base64, 'base64');
   if (data.length < 16 || data.length > limit) throw new HttpError(413, '文件大小不符合要求。');
-  const mime = mediaType(data);
-  if (!mime || mime !== input.mime) throw new HttpError(400, '请选择 JPEG、PNG 或 30 秒以内的标准 MP4。');
+  const durationMs = voiceOnly ? mp4Duration(data, 61, true) : null;
+  const mime = voiceOnly ? 'audio/mp4' : mediaType(data);
+  if (voiceOnly && (!durationMs || durationMs < 350)) throw new HttpError(400, '语音文件无效或时长超出限制。');
+  if (!mime || mime !== input.mime) throw new HttpError(400, '媒体格式无效。');
   let thumbnail = null;
   if (input.thumbnail !== undefined) {
     if (mime !== 'image/jpeg' || typeof input.thumbnail !== 'string' || input.thumbnail.length > 131072
@@ -400,18 +410,21 @@ export async function postMedia(userId, input) {
   return inTransaction(pool, async (db) => {
     await lockUsers(db, userId);
     await db.query(
-      `DELETE FROM private_media b WHERE owner_id=$1 AND ${unusedMedia('b')} AND created_at<=now()-interval '1 day'`,
+      `DELETE FROM private_media b WHERE owner_id=$1 AND ${unusedMedia('b', true)} AND created_at<=now()-interval '1 day'`,
       [userId],
     );
     const {
       rows: [existing],
-    } = await db.query(`SELECT id,mime FROM private_media WHERE owner_id=$1 AND client_id=$2`, [userId, clientId]);
-    if (existing) return existing;
+    } = await db.query(`SELECT id,mime,duration_ms AS "durationMs" FROM private_media WHERE owner_id=$1 AND client_id=$2`, [userId, clientId]);
+    if (existing) {
+      if (existing.mime !== mime) throw new HttpError(409, '附件类型与已保存的文件不一致。');
+      return existing;
+    }
     const {
       rows: [usage],
     } = await db.query(
       `SELECT coalesce(sum(octet_length(data)+coalesce(octet_length(thumbnail),0)),0)::integer AS bytes,
-      count(*) FILTER(WHERE ${unusedMedia('b')})::integer AS drafts FROM private_media b WHERE owner_id=$1`,
+      count(*) FILTER(WHERE ${unusedMedia('b', true)})::integer AS drafts FROM private_media b WHERE owner_id=$1`,
       [userId],
     );
     if (usage.bytes + data.length + (thumbnail?.length ?? 0) > 64 * 1024 * 1024 || usage.drafts >= 30)
@@ -419,8 +432,8 @@ export async function postMedia(userId, input) {
     const {
       rows: [value],
     } = await db.query(
-      'INSERT INTO private_media(owner_id,client_id,mime,data,thumbnail) VALUES ($1,$2,$3,$4,$5) RETURNING id,mime',
-      [userId, clientId, mime, data, thumbnail],
+      `INSERT INTO private_media(owner_id,client_id,mime,data,thumbnail,duration_ms) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id,mime,duration_ms AS "durationMs"`,
+      [userId, clientId, mime, data, thumbnail, durationMs],
     );
     return value;
   });
@@ -430,7 +443,7 @@ export async function discardMedia(userId, id) {
   return inTransaction(pool, async (db) => {
     await lockUsers(db, userId);
     await db.query(
-      `DELETE FROM private_media b WHERE id=$1 AND owner_id=$2 AND ${unusedMedia('b')}`,
+      `DELETE FROM private_media b WHERE id=$1 AND owner_id=$2 AND ${unusedMedia('b', true)}`,
       [id, userId],
     );
     return {};

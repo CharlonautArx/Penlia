@@ -203,7 +203,7 @@ export async function listGroupMessages(user, group, before = null) {
         FROM chat_group_messages quoted JOIN users qu ON qu.id=quoted.sender_id
         WHERE c.recalled_at IS NULL AND quoted.id=c.reply_to AND quoted.group_id=$1 AND quoted.sent_at >= $3 AND NOT ${blocked('$2::uuid','quoted.sender_id')}) AS quote,
       EXISTS(SELECT 1 FROM p1_group_shares s WHERE s.message_id=c.id) AS "noReply",
-      coalesce((SELECT jsonb_agg(jsonb_build_object('id',b.id,'mime',b.mime) ORDER BY b.position)
+      coalesce((SELECT jsonb_agg(jsonb_build_object('id',b.id,'mime',b.mime,'durationMs',b.duration_ms) ORDER BY b.position)
         FROM private_media b WHERE c.recalled_at IS NULL AND b.group_message_id=c.id),'[]'::jsonb) AS media
       FROM chat_group_messages c JOIN users u ON u.id=c.sender_id WHERE c.group_id=$1 AND c.sent_at >= $3
       AND ($4::uuid IS NULL OR (c.sent_at,c.id)<(SELECT other.sent_at,other.id FROM chat_group_messages other
@@ -241,11 +241,13 @@ export async function sendGroupMessage(user, group, body) {
       throw new HttpError(404, '无法引用这条消息。');
     const uploaded = await db.query(
       `SELECT id,mime FROM private_media b WHERE owner_id=$1 AND id=ANY($2::uuid[])
-      AND ${unusedMedia('b')}
+      AND ${unusedMedia('b', true)}
       AND created_at>now()-interval '1 day'`,
       [user, media],
     );
     if (uploaded.rowCount !== media.length) throw new HttpError(404, '媒体已失效或不属于当前账号。');
+    if (uploaded.rows.some((row) => row.mime === 'audio/mp4') && (media.length !== 1 || content || record))
+      throw new HttpError(400, '请单独发送语音。');
     if (media.length > 1 && uploaded.rows.some((row) => row.mime === 'video/mp4')) throw new HttpError(400, '请单独发送视频。');
     const {
       rows: [saved],

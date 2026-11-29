@@ -29,6 +29,7 @@ import type { ChatGroup } from '../privacy/types';
 import { useChatHistory } from './history';
 import { readRecordAsset, recordAsset, type RecordAsset } from './record-media';
 import { shareSafeText, sortedRecords, type Quote, type RecordLine } from './record-model';
+import type { VoiceMedia } from './voice/model';
 import type { Media } from '../moments/media';
 import { displayName, emptyDirectory } from '../friends/directory';
 import { useDirectory } from '../friends/store';
@@ -37,7 +38,7 @@ export type ManagedMessage = RecordLine & { recall?: () => Promise<void>; recall
 type Target = { id: string; kind: 'peer' | 'group'; label: string };
 type Payload = Omit<RecordLine, 'id'> & { mediaIds: string[] };
 type Anchor = { x: number; y: number };
-export type RecordEntry = Omit<RecordLine, 'id'> & { media: Media[] };
+export type RecordEntry = Omit<RecordLine, 'id'> & { media: (Media | VoiceMedia)[] };
 
 export function useMessageManagement(scope: string) {
   const history = useChatHistory(scope);
@@ -239,8 +240,8 @@ function useRecordDelivery() {
               const fileKey = JSON.stringify([item.id, lines.length, attachment]);
               let clientId = operation.files.get(fileKey);
               if (!clientId) { clientId = randomUUID(); operation.files.set(fileKey, clientId); }
-              const { media } = await request<{ media: Media }>('/moment-media', { method: 'POST', body: {
-                clientId, mime: asset.mime, base64: await readRecordAsset(asset, session.token),
+              const { media } = await request<{ media: Media | VoiceMedia }>(asset.mime === 'audio/mp4' ? '/chat-voice' : '/moment-media', { method: 'POST', body: {
+                clientId, mime: asset.mime, durationMs: asset.durationMs, base64: await readRecordAsset(asset, session.token),
               } });
               mediaIds.push(media.id);
             }

@@ -46,7 +46,7 @@
       ],
       "expo-secure-store",
       "expo-video",
-      ["expo-audio", { "microphonePermission": false, "recordAudioAndroid": false, "enableBackgroundPlayback": false }],
+      ["expo-audio", { "microphonePermission": "允许朋聊在按住聊天输入框时录制语音消息。", "recordAudioAndroid": true, "enableBackgroundRecording": false, "enableBackgroundPlayback": false }],
       [
         "expo-build-properties",
         {
@@ -60,7 +60,7 @@
         {
           "photosPermission": "允许选择用于头像、聊天、动态、日志和相册的照片。",
           "cameraPermission": "允许朋聊扫描好友或群邀请二维码。",
-          "microphonePermission": false
+          "microphonePermission": "允许朋聊在按住聊天输入框时录制语音消息。"
         }
       ],
       [

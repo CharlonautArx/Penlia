@@ -11,11 +11,15 @@ export type ImageItem = { id: string; timestamp: number; mine: boolean; kind: 'i
 export type LocationItem = LocationValue & { id: string; timestamp: number; mine: boolean; kind: 'location'; silent?: boolean; noReply?: boolean };
 export type VideoItem = { id: string; timestamp: number; mine: boolean; kind:'video'; source?:ChatMessage; videoId?:string; silent?:boolean; noReply?:boolean };
 export type FileItem = { id: string; timestamp: number; mine: boolean; kind: 'file'; name: string; bytes: number; source?: ChatMessage; sampleText?: string; silent?: boolean; noReply?: boolean };
-export type RichMessage = (TextMessage | ImageItem | LocationItem | VideoItem | FileItem) & MessageReferences & { confirmedAt?: number; callRecord?: CallRecord };
+export type VoiceClip = { voiceId: string; uri: string; bytes: number; durationMs: number };
+export type VoiceItem = { id: string; timestamp: number; mine: boolean; kind: 'voice'; durationMs: number;
+  uri?: string; voiceId?: string; source?: ChatMessage; silent?: boolean; noReply?: boolean };
+export type RichMessage = (TextMessage | ImageItem | LocationItem | VideoItem | FileItem | VoiceItem) & MessageReferences & { confirmedAt?: number; callRecord?: CallRecord };
 export type PendingMessage = (
   | { kind: 'text'; text: string; sticker?: boolean }
   | { kind: 'image'; photoId: string; width: number; height: number; bytes: number }
   | { kind:'video'; uri?:string; videoId?:string; bytes:number; duration?:number }
+  | ({ kind: 'voice' } & VoiceClip)
   | ({ kind: 'location' } & LocationValue)
 ) & { silent?: boolean; noReply?: boolean } & MessageReferences;
 
@@ -28,6 +32,7 @@ export function summaryOf(message: RichMessage) {
   }
   if (message.kind === 'image') return '[图片]';
   if (message.kind === 'video') return '[视频]';
+  if (message.kind === 'voice') return '[语音]';
   return message.kind === 'file' ? '[文件] ' + message.name : '[位置] ' + message.name;
 }
 
@@ -64,6 +69,12 @@ export function readPeerMessage(connection: ImConnection, message: ChatMessage |
   if (typeof sdk.ChatCustomMessageBody === 'function' && message.body instanceof sdk.ChatCustomMessageBody
     && message.body.event === 'penlia_sticker' && typeof message.body.params?.label === 'string')
     return { ...metadata, text: message.body.params.label.slice(0, 32), sticker: true };
+  if (typeof sdk.ChatVoiceMessageBody === 'function' && message.body instanceof sdk.ChatVoiceMessageBody) {
+    const exact = message.attributes?.penlia_voice_duration;
+    const durationMs = typeof exact === 'number' && Number.isFinite(exact) && exact >= 350 && exact <= 61000
+      ? exact : Math.max(0, Math.min(61000, (Number(message.body.duration) || 0) * 1000));
+    return { ...metadata, kind: 'voice', source: message, durationMs, voiceId: readRecordId(message.attributes?.penlia_voice_id) };
+  }
   if (typeof sdk.ChatFileMessageBody === 'function' && message.body instanceof sdk.ChatFileMessageBody) {
     return { ...metadata, kind: 'file', source: message, name: message.body.displayName?.slice(0, 180) || '文件',
       bytes: Math.max(0, message.body.fileSize || 0) };
@@ -113,6 +124,16 @@ function buildContent(connection: ImConnection, peer: string, value: PendingMess
     return sdk.ChatMessage.createVideoMessage(peer,path,peerType,{
       displayName:'video.mp4',fileSize:value.bytes,duration:value.duration,
     });
+  }
+  if (value.kind === 'voice') {
+    const path = photoUri?.replace(/^file:\/\//, '');
+    if (!path?.startsWith('/')) throw new Error('本机语音文件已经不可用。');
+    const message = sdk.ChatMessage.createVoiceMessage(peer, path, peerType, {
+      displayName: 'voice.m4a', duration: Math.ceil(value.durationMs / 1000), fileSize: value.bytes,
+    });
+    message.attributes.penlia_voice_id = value.voiceId;
+    message.attributes.penlia_voice_duration = value.durationMs;
+    return message;
   }
   if (value.kind === 'location') {
     const point = locationValue(value.latitude, value.longitude, value.name, value.address);

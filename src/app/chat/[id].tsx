@@ -1,3 +1,5 @@
+import { VoiceBubble } from '../../features/chat/voice/VoiceBubble';
+import type { VoiceClip } from '../../features/media/protocol';
 import { callCaption } from '../../features/calls/record';
 import { useCallRecords } from '../../features/calls/records';
 import { useChatBubbleInk } from '../../features/chat/bubble-ink';
@@ -150,6 +152,7 @@ function Conversation({ person, initialDraft, chromeHeight }: { person: Relation
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const [transferProgress, setTransferProgress] = useState<number>();
+  const voiceRetry = useRef<{ id: string; original: ChatMessage } | undefined>(undefined);
   const pending = useRef<{ value: PendingMessage; original?: ChatMessage; uncertain?: boolean } | undefined>(undefined);
   const sendGuard = useRef(false);
   const photoUri = useLocalPhotoUri(photo?.photoId);
@@ -273,7 +276,7 @@ function Conversation({ person, initialDraft, chromeHeight }: { person: Relation
     try {
       if (demo) {
         if (value.kind === 'text') demo.send(person.userId, value.text, value);
-        else demo.addMedia(person.userId, value);
+        else await demo.addMedia(person.userId, value);
       } else if (connection) {
         await request('/im/contact', { method: 'POST', body: { userId: person.userId } });
         if (await connection.client.getCurrentUsername() !== ownUsername) throw new Error('聊天已断开，请重新连接。');
@@ -281,13 +284,14 @@ function Conversation({ person, initialDraft, chromeHeight }: { person: Relation
         merge([sent]);
         changed();
       }
-      pending.current = undefined;
+      if (value.kind !== 'voice') pending.current = undefined;
       if (value.kind === 'text') setDraft((current) => encodeOfficialDraft(current.trim()) === value.text ? '' : current);
       if (value.kind === 'image' || value.kind === 'video')
         setMediaQueue((current) => current.filter((item) => !sameAttachment(item.value, value)));
       else { setQuiet(false); setNoReply(false); }
       return true;
     } catch (failure) {
+      if (value.kind === 'voice') throw failure;
       const uncertain = failure instanceof UnknownDelivery;
       pending.current = { value, uncertain, original: failure instanceof SendRejected ? failure.original : previous };
       setSendError(!uncertain);
@@ -296,6 +300,19 @@ function Conversation({ person, initialDraft, chromeHeight }: { person: Relation
     } finally {
       sendGuard.current = false;
       setSending(false);
+    }
+  }
+
+  async function sendVoice(voice: VoiceClip) {
+    const previous = voiceRetry.current?.id === voice.voiceId ? voiceRetry.current.original : undefined;
+    try {
+      if (!await transmit({ kind: 'voice', ...voice, silent: quiet, noReply, quote: manage.quote }, previous))
+        throw new Error('语音已保存在本机，请连接后重试。');
+      voiceRetry.current = undefined;
+      manage.setQuote(undefined);
+    } catch (failure) {
+      if (failure instanceof SendRejected) voiceRetry.current = { id: voice.voiceId, original: failure.original };
+      throw failure;
     }
   }
 
@@ -366,7 +383,7 @@ function Conversation({ person, initialDraft, chromeHeight }: { person: Relation
   function managed(message: RichMessage): ManagedMessage {
     const text = 'text' in message;
     const file = !text && message.kind === 'file';
-    const kind = text || file ? 'text' : message.kind as 'image' | 'video' | 'location';
+    const kind = text || message.kind === 'file' ? 'text' : message.kind;
     const invitation = text ? message.gathering : undefined;
     const sentAt = invitation || message.callRecord ? undefined : demo ? message.timestamp : message.confirmedAt;
     const revoke = recalls.available && !!sentAt && canRecall(message.mine, sentAt) ? async () => {
@@ -378,10 +395,13 @@ function Conversation({ person, initialDraft, chromeHeight }: { person: Relation
       mime: message.kind === 'video' ? 'video/mp4' as const : 'image/jpeg' as const,
       photoId: message.kind === 'image' ? message.photoId : undefined,
       load: connection && message.source ? () => fetchAttachment(connection, message.source!) : undefined,
+    } : !text && message.kind === 'voice' ? {
+      mime: 'audio/mp4' as const, durationMs: message.durationMs, uri: message.uri,
+      load: connection && message.source ? () => fetchAttachment(connection, message.source!) : undefined,
     } : undefined;
     return { recall: revoke, recallUntil: revoke && sentAt ? sentAt + recallWindow : undefined, portable: !file && !invitation && !message.callRecord, replyable: !invitation && !message.callRecord, id: message.id, time: message.timestamp, kind, author: message.mine ? session?.user.name ?? '我' : person.name,
       authorId: message.mine ? session?.user.id : person.userId,
-      body: text ? message.text : message.kind === 'location' ? message.name + ' · ' + message.address : message.kind === 'file' ? '[文件] ' + message.name : '',
+      body: text ? message.text : message.kind === 'location' ? message.name + ' · ' + message.address : message.kind === 'file' ? '[文件] ' + message.name : message.kind === 'voice' ? '[语音]' : '',
       canCopy: (text && !message.recordId && !invitation && !message.callRecord && !parsePlaceCard(message.text)) || kind === 'location', recordId: message.recordId,
       quote: message.quote && message.quote.author + ' · ' + message.quote.body, assets: asset ? [asset] : undefined };
   }
@@ -418,6 +438,8 @@ function Conversation({ person, initialDraft, chromeHeight }: { person: Relation
           ? <CallHistoryLine text={message.text} video={message.callRecord.kind === 'video'} mine={message.mine} simulated={message.callRecord.simulated} />
           : 'text' in message ? <MessageBody text={message.text} onLongPress={openActions} />
           : message.kind === 'image' ? <ImageBubble item={message} onLongPress={openActions} connection={connection} online={online} onDownloaded={changed} />
+          : message.kind === 'voice' ? <VoiceBubble durationMs={message.durationMs} uri={message.uri}
+              load={connection && message.source ? () => fetchAttachment(connection, message.source!) : undefined} onLongPress={openActions} />
           : message.kind === 'video' ? <PeerVideo item={message} onLongPress={openActions} connection={connection} /> : message.kind === 'file' ? <PeerFile item={message} connection={connection} onLongPress={openActions} /> : <LocationBubble value={message} onLongPress={openActions} />}
         <MessageMarks sharing={message.noReply} silent={message.silent} />
       </ChatBubble>
@@ -465,6 +487,7 @@ function Conversation({ person, initialDraft, chromeHeight }: { person: Relation
       </View>}
       {report.selected ? <ReportSelectionBar state={report} lines={reportLines} /> : selected ? <SelectionBar manage={manage} selected={selected} /> : <>
       <MessageComposer label="消息" floating glassSource={glassSource} focusKey={manage.quote?.id}
+        voiceDelivery={session ? { key: "peer-" + person.userId, account: session.user.id, send: sendVoice, keepLocal: true, disabled: sending } : undefined}
         value={draft} onChange={setDraft} maxLength={500}
         attachLabel="添加" photoLabel="从图库选择照片和视频" onAttach={() => setPicker('attachments')}
         onPhoto={() => void prepareMedia()} onEmoji={() => setPicker('emoji')}

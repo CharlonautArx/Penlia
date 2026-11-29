@@ -8,7 +8,7 @@ module.exports = ({ config: base }) => {
   ] };
   if (process.env.EXPO_PUBLIC_PENLIA_UI_DEMO !== '1') {
     return { ...config, plugins: [...config.plugins, ['expo-camera', {
-      cameraPermission: '允许朋聊扫描好友或群邀请二维码。', microphonePermission: false, recordAudioAndroid: false,
+      cameraPermission: '允许朋聊扫描好友或群邀请二维码。', microphonePermission: '允许朋聊在按住聊天输入框时录制语音消息。', recordAudioAndroid: true,
     }]] };
   }
   if (process.env.EAS_BUILD_PROFILE && process.env.EAS_BUILD_PROFILE !== 'ui-demo') {
@@ -25,11 +25,11 @@ module.exports = ({ config: base }) => {
   const packageId = liquidGlass ? 'app.penlia.mobile.liquidglass.targeted' : 'app.penlia.mobile.preview';
   return {
     ...config,
-    version: liquidGlass ? '0.1.14' : '0.1.11',
+    version: liquidGlass ? '0.1.15' : '0.1.11',
     scheme: liquidGlass ? 'penlia-liquid-targeted' : 'penlia-preview',
     platforms: ['android', 'ios', 'web'],
     plugins: [...plugins, './plugins/with-penlia-call-pip', ['expo-camera', { cameraPermission, microphonePermission, barcodeScannerEnabled: true }]],
-    android: { ...config.android, package: packageId, versionCode: liquidGlass ? 26 : 23, ...(liquidGlass && { allowBackup: false }) },
+    android: { ...config.android, package: packageId, versionCode: liquidGlass ? 27 : 23, ...(liquidGlass && { allowBackup: false }) },
     ios: { ...config.ios, bundleIdentifier: packageId },
   };
 };

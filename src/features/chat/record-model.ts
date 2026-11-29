@@ -4,7 +4,7 @@ export type MessageLongPress = (event: GestureResponderEvent) => void;
 export type Quote = { id: string; author: string; body: string };
 export type RecordLine = {
   id: string;
-  kind: 'text' | 'image' | 'video' | 'location';
+  kind: 'text' | 'image' | 'video' | 'voice' | 'location';
   time: number;
   author: string;
   authorId?: string;

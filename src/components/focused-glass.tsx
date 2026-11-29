@@ -31,23 +31,24 @@ export function GlassFooter({ content, footer }: {
   </View>;
 }
 
-export function FocusedGlass({ source, kind = 'bar' }: { source?: BackdropSource; kind?: 'bar' | 'sheet' | 'send' }) {
+export function FocusedGlass({ source, kind = 'bar' }: { source?: BackdropSource; kind?: 'bar' | 'sheet' | 'send' | 'cancel' }) {
   const { scheme } = useAppearance();
   const dark = scheme === 'dark';
   const sheet = kind === 'sheet';
+  const cancel = kind === 'cancel';
   const android = Platform.OS === 'android';
   const sdk = android ? Number(Platform.Version) : 0;
   const sample = !!source && !source.opaque && (sdk >= 31 || Platform.OS === 'ios');
-  const roundness = sheet ? radius.sheet : kind === 'send' ? 18 : 26;
+  const roundness = sheet ? radius.sheet : kind === 'send' ? 18 : cancel ? 25 : 26;
   const frame = { borderRadius: roundness, ...(sheet && { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }) };
-  const tint = dark ? (sample ? '#211C2ACA' : '#282632') : (sample ? '#FBFCFDA0' : '#F5F8FE');
+  const tint = cancel ? (sample ? '#FFF6FB88' : '#FFF5F8') : dark ? (sample ? '#211C2ACA' : '#282632') : (sample ? '#FBFCFDA0' : '#F5F8FE');
   const blur = sample && <BlurView blurTarget={source.target} tint="default" intensity={sheet ? 39 : 25}
     blurReductionFactor={4} blurMethod="dimezisBlurViewSdk31Plus" style={StyleSheet.absoluteFill} />;
   return <View pointerEvents="none" aria-hidden style={[StyleSheet.absoluteFill, local.clip, frame]}>
     {sample && android && sdk >= 33 && !sheet && kind !== 'send'
       ? <OpticalSample enabled style={StyleSheet.absoluteFill}>{blur}</OpticalSample> : blur}
     <View style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} />
-    <LinearGradient colors={dark ? ['#FFFFFF43', '#FFFFFF09', '#0E173229'] : ['#FFFFFFBF', '#F9FBFF0C', '#96B1DC27']}
+    <LinearGradient colors={cancel ? ['#FFFFFFF0', '#E7ACBA42', '#80002094'] : dark ? ['#FFFFFF43', '#FFFFFF09', '#0E173229'] : ['#FFFFFFBF', '#F9FBFF0C', '#96B1DC27']}
       locations={[0, .32, 1]} start={{ x: 0.09, y: 0 }} end={{ x: 0.52, y: 1 }} style={StyleSheet.absoluteFill} />
     <View style={[StyleSheet.absoluteFill, local.edge, frame, {
       borderTopColor: dark ? '#FFFFFF56' : '#FFFFFFF5',

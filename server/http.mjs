@@ -51,6 +51,8 @@ export function createApiServer(options = {}) {
         if (request.method === 'PATCH' && url.pathname === '/v1/me') return readBody(request, 46000);
         if (request.method === 'POST' && url.pathname === '/v1/p1/reports') return readBody(request, reportBodyLimit);
         if (request.method === 'POST' && url.pathname === '/v1/chat-records') return readBody(request, 144 * 1024);
+        if (request.method === 'POST' && url.pathname === '/v1/chat-voice')
+          return readBody(request, Math.ceil(1048576 / 3) * 4 + 1024);
         if(request.method==='POST'&&url.pathname==='/v1/moment-media')
           return readBody(request,Math.ceil(momentVideoLimit/3)*4+132096);
         if(request.method==='POST'&&/^\/v1\/p2\/capsule-entries\/[0-9a-f-]{36}\/audio$/.test(url.pathname))

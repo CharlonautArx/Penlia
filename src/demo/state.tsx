@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, type ReactNode, useCallback, useContext, useRef } from 'react';
 
 import { useLocalDocument } from '../features/local/document';
-import type { FileItem, ImageItem, LocationItem, PendingMessage, VideoItem } from '../features/media/messages';
+import type { FileItem, ImageItem, LocationItem, PendingMessage, VideoItem, VoiceItem } from '../features/media/messages';
 import type { TextMessage } from '../services/im';
 import type { FriendCode } from '../features/friends/invitations';
 import { orderFriendRequests } from '../features/friends/request-order';
@@ -22,8 +22,8 @@ const DemoContext = createContext<{
   messages: Record<string, TextMessage[]>;
   mediaError: string;
   retryMedia: () => void;
-  media: Record<string, (FileItem | ImageItem | LocationItem | VideoItem)[]>;
-  addMedia: (peerId: string, item: Exclude<PendingMessage, { kind: 'text' }>, mine?: boolean) => void;
+  media: Record<string, (FileItem | ImageItem | LocationItem | VideoItem | VoiceItem)[]>;
+  addMedia: (peerId: string, item: Exclude<PendingMessage, { kind: 'text' }>, mine?: boolean) => void | Promise<void>;
   unread: Record<string, number>;
   markRead: (peerId: string) => void;
   send: (peerId: string, text: string, options?: MessageOptions) => void;
@@ -33,9 +33,9 @@ const DemoContext = createContext<{
 
 export function DemoProvider({ children }: { children: ReactNode }) {
   const mediaKey = 'penlia.demo-media.v1';
-  const media = useLocalDocument<Record<string, (FileItem | ImageItem | LocationItem | VideoItem)[]>>(mediaKey, async () => {
+  const media = useLocalDocument<Record<string, (FileItem | ImageItem | LocationItem | VideoItem | VoiceItem)[]>>(mediaKey, async () => {
     const value = await AsyncStorage.getItem(mediaKey);
-    const data = value ? JSON.parse(value) as Record<string, (FileItem | ImageItem | LocationItem | VideoItem)[]> : {};
+    const data = value ? JSON.parse(value) as Record<string, (FileItem | ImageItem | LocationItem | VideoItem | VoiceItem)[]> : {};
     const sampleText = '周末见。集合地点在街角书店门口。';
     const sample: FileItem = { id: 'demo-xiaoman-note', kind: 'file', name: '周末行程.txt', bytes: 48,
       timestamp: (demoMessages['demo-xiaoman']?.[0]?.timestamp ?? Date.now()) - 60000, mine: false, sampleText };
@@ -80,6 +80,13 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   function addMedia(peerId: string, item: Exclude<PendingMessage, { kind: 'text' }>, mine = true) {
     if (!relationships.current.some((friend) => friend.userId === peerId && friend.status === 'accepted')) return;
     if (!media.value) throw new Error('正在读取本机附件，请稍后重试。');
+    if (item.kind === 'voice') {
+      const message: VoiceItem = { ...item, id: item.voiceId, mine, timestamp: Date.now() };
+      return media.save((current) => {
+        const previous = current[peerId] ?? [];
+        return previous.some((line) => line.id === message.id) ? current : { ...current, [peerId]: [...previous, message].slice(-100) };
+      });
+    }
     const message = { ...item, id: 'demo-media-' + messageSession.current + '-' + ++messageSequence.current, timestamp: Date.now(), mine };
     media.update((current) => ({ ...current, [peerId]: [...(current[peerId] ?? []), message].slice(-100) }));
     if (!mine) setUnread((current) => ({ ...current, [peerId]: (current[peerId] ?? 0) + 1 }));
@@ -181,7 +188,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       || (/^\/moments\/[^/?]+$/.test(path) && ['PATCH', 'DELETE'].includes(method));
     const savingReport = method === 'POST' && ['/p1/reports', '/p1/boundary'].includes(path);
     const savingActivity = method !== 'GET' && (path.startsWith('/p1/gatherings') || /^\/p2\/items\/[^/]+\/checklist$/.test(path));
-    if (savingMoment || savingReport || savingActivity) {
+    const savingVoice = method === 'POST' && (path === '/chat-voice' || body?.voice === true && /^\/groups\/[^/?]+\/messages$/.test(path));
+    if (savingMoment || savingReport || savingActivity || savingVoice) {
       let result: unknown;
       await store.current.save((value) => {
         const rows = { ...value.rows };

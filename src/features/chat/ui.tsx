@@ -1,3 +1,7 @@
+import { GestureDetector } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import { VoiceCancel, VoiceHighlights, VoiceWave } from './voice/VoiceControls';
+import { useHoldVoice, type VoiceDelivery } from './voice/useHoldVoice';
 import { FocusedGlass } from '../../components/focused-glass';
 import { ChatBubbleInk, useChatBubbleInk } from './bubble-ink';
 import { StickerText } from '../stickers/StickerText';
@@ -14,7 +18,7 @@ import { DepthGlass, useChatGlassBackdrop, type BackdropSource } from '../../com
 import { isLiquidGlass } from '../../demo/mode';
 import { useAppearance } from '../../components/appearance';
 import { GlassLayer, UnreadMark } from '../../components/material';
-import { Avatar, Icon, IconButton } from '../../components/ui';
+import { Avatar, Icon, IconButton, Notice } from '../../components/ui';
 import { colors, radius, space, styles, touch, type } from '../../theme';
 import { useWallpaperLabel } from './background/WallpaperImage';
 import { MessageMarks } from '../media/NoReply';
@@ -137,15 +141,20 @@ export function MessageBody({ text, onLongPress }: { text: string; onLongPress?:
 
 export function MessageComposer({ label, placeholder, value, onChange, maxLength,
   attachLabel, photoLabel, onAttach, onPhoto, onEmoji, toolsDisabled, photoDisabled, photoBusy, sendLabel, sendDisabled, onSend,
-  onSendLongPress, onLayout, mode, focusKey, floating = false, glassSource }: {
+  onSendLongPress, onLayout, mode, focusKey, floating = false, glassSource, voiceDelivery }: {
   label: string; placeholder?: string; value: string; onChange: (value: string) => void; maxLength: number;
   attachLabel: string; photoLabel: string; onAttach: () => void; onPhoto: () => void; onEmoji?: () => void;
   toolsDisabled?: boolean; photoDisabled?: boolean; photoBusy?: boolean; sendLabel: string; sendDisabled: boolean; onSend: () => void;
-  onSendLongPress?: () => void; onLayout?: (event: LayoutChangeEvent) => void; mode?: ReactNode; focusKey?: string; floating?: boolean; glassSource?: BackdropSource;
+  onSendLongPress?: () => void; onLayout?: (event: LayoutChangeEvent) => void; mode?: ReactNode; focusKey?: string; floating?: boolean; glassSource?: BackdropSource; voiceDelivery?: VoiceDelivery;
 }) {
   const { scheme } = useAppearance();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const backdrop = useChatGlassBackdrop();
+  const voice = useHoldVoice(voiceDelivery);
+  const { morph } = voice;
+  const fade = useAnimatedStyle(() => ({ opacity: 1 - morph.value }));
+  const sendSlot = useAnimatedStyle(() => ({ opacity: 1 - morph.value, width: touch * (1 - morph.value) }));
+  const controlsStyle = useAnimatedStyle(() => ({ gap: space.xxs * (1 - morph.value) }));
   useEffect(() => {
     if (!focusKey) return;
     const timer = setTimeout(() => input.current?.focus(), 230);
@@ -165,22 +174,34 @@ export function MessageComposer({ label, placeholder, value, onChange, maxLength
       iconOffsetX={floating ? -9 : undefined} busy={photoBusy}
       disabled={toolsDisabled || photoDisabled} onPress={() => openTool(onPhoto)} />
   </>;
+  const editor = <TextInput ref={input} accessibilityLabel={label} placeholder={placeholder} placeholderTextColor={colors.quiet}
+    cursorColor={floating ? ink : undefined} contextMenuHidden={voice.held}
+    multiline scrollEnabled maxLength={maxLength} value={value} onChangeText={onChange}
+    style={[ui.composerInput, floating && ui.floatingInput, floating && { color: ink }]} />;
   return <View onLayout={onLayout} style={floating ? ui.floatingComposer : ui.composer}>
     {mode && <View style={ui.composerMode}>{mode}</View>}
-    <View style={ui.composerControls}>
-      {!floating && tools}
+    {!!(voice.pending || voice.error) && <Notice
+      action={voice.pending && !voice.sending ? voice.pending.uncertain ? '清除' : '重试' : undefined}
+      onAction={voice.pending?.uncertain ? () => { void voice.discard(); } : voice.retry}>
+      {voice.sending ? '正在发送语音…' : voice.error || (voice.pending?.uncertain ? '请先查看会话，确认这段语音是否已送达。' : '有一段待发送的语音。')}
+    </Notice>}
+    {!!voice.pending && !voice.sending && !voice.pending.uncertain && <IconButton label="删除待发送语音" icon="trash-outline" onPress={() => void voice.discard()} />}
+    <Animated.View ref={voice.controls} collapsable={false} style={[ui.composerControls, controlsStyle]}>
+      {!floating && <Animated.View style={[styles.row, fade]}>{tools}</Animated.View>}
       <View style={[ui.composerEntry, floating && ui.floatingEntry, floating && (dark ? ui.neutralDark : ui.neutralLight),
         isLiquidGlass && ui.transparent]}>
         {isLiquidGlass && floating ? <FocusedGlass source={glassSource ?? backdrop} />
           : isLiquidGlass && <DepthGlass level="medium" roundness={radius.surface} source={backdrop} />}
-        {floating && tools}
-        <TextInput ref={input} accessibilityLabel={label} placeholder={placeholder} placeholderTextColor={colors.quiet}
-          cursorColor={floating ? ink : undefined}
-          multiline scrollEnabled maxLength={maxLength} value={value} onChangeText={onChange}
-          style={[ui.composerInput, floating && ui.floatingInput, floating && { color: ink }]} />
-        {onEmoji && <IconButton label="表情" icon="happy-outline" color={floating ? ink : undefined}
-          disabled={toolsDisabled} onPress={() => openTool(onEmoji)} />}
+        {voiceDelivery && <VoiceHighlights morph={voice.morph} />}
+        {floating && <Animated.View style={[styles.row, fade]}>{tools}</Animated.View>}
+        <Animated.View style={[styles.grow, fade]}>
+          <GestureDetector gesture={voice.gesture}>{editor}</GestureDetector>
+        </Animated.View>
+        {onEmoji && <Animated.View style={fade}><IconButton label="表情" icon="happy-outline" color={floating ? ink : undefined}
+          disabled={toolsDisabled} onPress={() => openTool(onEmoji)} /></Animated.View>}
+        {voiceDelivery && <VoiceWave morph={voice.morph} levels={voice.levels} held={voice.held} />}
       </View>
+      <Animated.View style={sendSlot} pointerEvents={voice.held ? 'none' : 'auto'}>
       <Pressable accessibilityRole="button" accessibilityLabel={sendLabel} accessibilityState={{ disabled: sendDisabled, busy: sendLabel !== '发送' }}
         accessibilityActions={onSendLongPress && !sendDisabled ? [{ name: 'longpress', label: '发送选项' }] : undefined}
         onAccessibilityAction={onSendLongPress && !sendDisabled ? ({ nativeEvent }) => {
@@ -198,7 +219,9 @@ export function MessageComposer({ label, placeholder, value, onChange, maxLength
           <Icon name="arrow-up" size={21} color={sendDisabled ? colors.quiet : colors.ink} />
         </>}
       </Pressable>
-    </View>
+      </Animated.View>
+      {(voice.enabled || voice.held) && <VoiceCancel morph={voice.morph} glow={voice.cancelGlow} source={glassSource ?? backdrop} />}
+    </Animated.View>
   </View>;
 }
 

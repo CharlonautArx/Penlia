@@ -1,4 +1,4 @@
-export type SearchKind = 'text' | 'image' | 'video' | 'file' | 'location' | 'sticker';
+export type SearchKind = 'text' | 'image' | 'video' | 'file' | 'voice' | 'location' | 'sticker';
 export type SearchRow<T> = { id: string; timestamp: number; kind: SearchKind; caption: string; row: T };
 export const foldSearch = (input: string) => input.normalize('NFKC').trim().toLocaleLowerCase();
 export function localDay(value: number) {

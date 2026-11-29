@@ -1,6 +1,7 @@
 """Review the isolated Release with real Android UI, screenshot and HWUI evidence."""
 import contextlib
 from pathlib import Path
+import os
 import re
 import shlex
 import subprocess
@@ -522,6 +523,141 @@ def chat_review():
     if errors:
         raise SystemExit('Incomplete: ' + ', '.join(errors))
 
+
+def voice_touch(points, canceled=False):
+    flat = [str(value) for point in points for value in point]
+    if canceled:
+        flat.append('cancel')
+    return subprocess.Popen(['adb', 'shell', 'CLASSPATH=/data/local/tmp/voice-touch.jar',
+                             'app_process', '/system/bin', 'PenliaVoiceTouch', *flat])
+
+
+def voice_action_labels():
+    return [node.get('content-desc', '') for node in nodes()
+            if node.get('content-desc', '').startswith(('播放语音 ', '暂停语音 ', '重试语音 '))]
+
+
+def assert_no_voice():
+    assert not voice_action_labels(), 'A canceled recording produced a voice bubble'
+
+
+def voice_playback():
+    tap('播放语音 ', prefix=True)
+    tap('暂停语音 ', prefix=True, tries=1)
+    find('播放语音 ', prefix=True)
+    tap('播放语音 ', prefix=True)
+    find('暂停语音 ', prefix=True, tries=1)
+    screen('playing-voice')
+
+
+def voice_review():
+    adb('install', '-r', str(APK))
+    adb('push', str(Path(os.environ['RUNNER_TEMP']) / 'voice-touch.jar'), '/data/local/tmp/voice-touch.jar')
+    shell('wm', 'size', '540x1200')
+    shell('wm', 'density', '240')
+    shell('cmd', 'uimode', 'night', 'no')
+    shell('cmd', 'connectivity', 'airplane-mode', 'enable')
+    shell('svc', 'wifi', 'disable')
+    shell('settings', 'put', 'global', 'hide_error_dialogs', '1')
+    log(f'Android API {API}; offline; 540x1200 / 240dpi')
+    log('Artifact SHA-256 ' + sha256(APK.read_bytes()).hexdigest())
+    microphone = subprocess.run(['adb', 'emu', 'avd', 'hostmicon'], capture_output=True, text=True)
+    log('Emulator host audio switch accepted: ' + str('OK' in microphone.stdout and 'KO' not in microphone.stdout))
+    tone = subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i',
+                             'sine=frequency=523:sample_rate=44100', '-f', 'pulse', 'penlia_qa'],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        launch()
+        route('chat/demo-azhu')
+        editor = find('消息', kind='android.widget.EditText')
+        screen('01-voice-idle')
+        shell('pm', 'revoke', PKG, 'android.permission.RECORD_AUDIO')
+        # Probe the real Android permission dialog, then grant for deterministic subsequent gestures.
+        with record('02-voice-permission'):
+            touch = voice_touch([editor, (*editor, 1150)])
+            assert touch.wait(timeout=12) == 0
+            screen('02-voice-permission')
+        shell('pm', 'grant', PKG, 'android.permission.RECORD_AUDIO')
+        shell('am', 'force-stop', PKG)
+        launch()
+        route('chat/demo-azhu')
+        editor = find('消息', kind='android.widget.EditText')
+        cancel = (270, editor[1] - 94)
+        shell('dumpsys', 'gfxinfo', PKG, 'reset')
+
+        def cancel_recording():
+            touch = voice_touch([editor, (*editor, 1200), (*cancel, 800)])
+            assert touch.wait(timeout=12) == 0
+            assert_no_voice()
+            touch = voice_touch([editor, (*editor, 900), (270, editor[1] - 215, 400)])
+            assert touch.wait(timeout=12) == 0
+            assert_no_voice()
+            touch = voice_touch([editor, (*editor, 800)], canceled=True)
+            assert touch.wait(timeout=12) == 0
+            assert_no_voice()
+
+        check('voice-cancel-circle-outside-and-system-touch', cancel_recording)
+
+        def continuous_voice():
+            with record('03-hold-hover-return-send-replay'):
+                tone.send_signal(19)
+                touch = voice_touch([editor, (*editor, 2700), (*cancel, 2300), (*editor, 2300)])
+                time.sleep(1.5)
+                screen('03-voice-recording-quiet')
+                tone.send_signal(18)
+                time.sleep(2.05)
+                screen('04-voice-cancel-hover')
+                time.sleep(2.12)
+                screen('05-voice-return-and-wave')
+                assert touch.wait(timeout=15) == 0
+                find('播放语音 ', prefix=True)
+                assert len(voice_action_labels()) == 1
+                screen('06-voice-message')
+                voice_playback()
+        check('voice-continuous-send-and-play', continuous_voice)
+
+        def persisted():
+            shell('am', 'force-stop', PKG)
+            launch()
+            route('chat/demo-azhu')
+            assert len(voice_action_labels()) == 1
+            tap('播放语音 ', prefix=True)
+            find('暂停语音 ', prefix=True, tries=1)
+        check('voice-relaunch-and-local-playback', persisted)
+
+        def group_voice():
+            route('group/preview-weekend')
+            editor = find('群消息', kind='android.widget.EditText')
+            shell('input', 'tap', str(editor[0]), str(editor[1]))
+            time.sleep(.8)
+            shell('input', 'text', 'draft')
+            with record('07-group-voice-with-keyboard'):
+                editor = find('群消息', kind='android.widget.EditText')
+                touch = voice_touch([editor, (*editor, 4600)])
+                time.sleep(2.2)
+                screen('07-group-voice-recording')
+                assert touch.wait(timeout=12) == 0
+                find('播放语音 ', prefix=True)
+                assert len(voice_action_labels()) == 1
+                find('draft', kind='android.widget.EditText')
+                screen('08-group-voice-draft-retained')
+                tap('播放语音 ', prefix=True)
+                find('暂停语音 ', prefix=True, tries=1)
+        check('voice-group-keyboard-draft-send-and-play', group_voice)
+        for line in shell('dumpsys', 'gfxinfo', PKG).splitlines():
+            if any(value in line for value in ('Total frames rendered:', 'Janky frames:', '50th percentile:', '90th percentile:')):
+                log(line.strip())
+    finally:
+        tone.send_signal(18)
+        tone.terminate()
+        tone.wait(timeout=10)
+    if errors:
+        raise SystemExit('Incomplete: ' + ', '.join(errors))
+
+
+if '--voice' in sys.argv:
+    voice_review()
+    raise SystemExit(0)
 
 if '--launcher-comparison' in sys.argv:
     check('launcher-comparison', launcher_comparison)

@@ -1,3 +1,7 @@
+import { File } from 'expo-file-system';
+import { VoiceBubble } from '../../features/chat/voice/VoiceBubble';
+import type { VoiceMedia } from '../../features/chat/voice/model';
+import type { VoiceClip } from '../../features/media/protocol';
 import { isLiquidGlass } from '../../demo/mode';
 import { GlassFooter } from '../../components/focused-glass';
 import { StickerPanel } from '../../features/stickers/StickerPanel';
@@ -46,7 +50,7 @@ type Line = {
   noReply: boolean;
   sentAt: string;
   recalled?: boolean;
-  media: Media[];
+  media: (Media | VoiceMedia)[];
 } & MessageReferences;
 
 export default function GroupConversation() {
@@ -187,6 +191,26 @@ export default function GroupConversation() {
     manage.setQuote(undefined);
     await load();
   }
+  async function sendVoice(clip: VoiceClip) {
+    if (!own || !group || working.current) throw new Error('语音已保存在本机，请稍后重试。');
+    working.current = true;
+    setBusy(true);
+    try {
+      const { media } = await request<{ media: VoiceMedia }>('/chat-voice', {
+        method: 'POST', body: { clientId: clip.voiceId, mime: 'audio/mp4', durationMs: clip.durationMs,
+          base64: await new File(clip.uri).base64() },
+      });
+      await request(groupPath + '/messages', { method: 'POST', body: { clientId: clip.voiceId,
+        content: '', mediaIds: [media.id], silent: quiet, noReply, replyTo: manage.quote?.id, voice: true } });
+      setQuiet(false);
+      setNoReply(false);
+      manage.setQuote(undefined);
+      await load();
+    } finally {
+      working.current = false;
+      setBusy(false);
+    }
+  }
   const items = messages.filter((item) => !manage.history.hidden.has(item.id));
   const portraits = new Map(members.map(({ id, avatar }) => [id, avatar]));
   function picture(id: string) {
@@ -203,8 +227,8 @@ export default function GroupConversation() {
         : line.quote?.id === item.id ? { ...line, quote: { ...line.quote, body: recalledQuote } } : line));
       if (manage.quote?.id === item.id) manage.setQuote(undefined);
     } : undefined;
-    return { recall, recallUntil: recall ? timestamp + recallWindow : undefined, id: item.id, kind: !asset ? 'text' : asset.mime === 'video/mp4' ? 'video' : 'image',
-      time: Date.parse(item.sentAt), author: item.name, authorId: item.senderId, body: item.content,
+    return { recall, recallUntil: recall ? timestamp + recallWindow : undefined, id: item.id, kind: !asset ? 'text' : asset.mime === 'video/mp4' ? 'video' : asset.mime === 'audio/mp4' ? 'voice' : 'image',
+      time: Date.parse(item.sentAt), author: item.name, authorId: item.senderId, body: asset?.mime === 'audio/mp4' ? '[语音]' : item.content,
       canCopy: !!item.content && !item.recordId && !parsePlaceCard(item.content), recordId: item.recordId,
       assets: item.media.map(recordAsset), quote: item.quote && item.quote.author + ' · ' + item.quote.body };
   }
@@ -281,9 +305,11 @@ export default function GroupConversation() {
               {item.quote && <QuotePreview quote={item.quote} />}
               {item.recordId && <RecordLink id={item.recordId} onLongPress={openActions} />}
               {!!item.content && <MessageBody text={item.content} onLongPress={openActions} />}
-              {!!item.media.length && (
+              {item.media[0]?.mime === 'audio/mp4'
+                ? <VoiceBubble durationMs={item.media[0].durationMs} media={item.media[0]} onLongPress={openActions} />
+                : !!item.media.length && (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, minWidth: 160 }}>
-                  {item.media.map((media) => <MomentMediaTile key={media.id} item={media} context="chat" onLongPress={openActions} />)}
+                  {item.media.map((media) => media.mime !== 'audio/mp4' && <MomentMediaTile key={media.id} item={media} context="chat" onLongPress={openActions} />)}
                 </View>
               )}
               <MessageMarks sharing={item.noReply} silent={item.silent} />
@@ -293,6 +319,7 @@ export default function GroupConversation() {
       />} footer={(glassSource) => <>
       {!!error && !!group && !details && <Notice>{error}</Notice>}
       {!!group && (report.selected ? <ReportSelectionBar state={report} lines={reportLines} /> : selected ? <SelectionBar manage={manage} selected={selected} /> : <MessageComposer label="群消息" floating={isLiquidGlass} glassSource={glassSource} focusKey={manage.quote?.id} placeholder={isLiquidGlass ? undefined : '发消息'} value={draft} onChange={setDraft}
+        voiceDelivery={own && group ? { key: "group-" + id, account: own, send: sendVoice, disabled: busy } : undefined}
         maxLength={1000} attachLabel="更多群消息选项" photoLabel="从图库选择群图片"
         toolsDisabled={busy} onAttach={() => setTools(true)} onEmoji={() => setEmoji(true)}
         onPhoto={() => void run(async () => {

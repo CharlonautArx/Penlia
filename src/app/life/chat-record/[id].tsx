@@ -1,3 +1,4 @@
+import { VoiceBubble } from '../../../features/chat/voice/VoiceBubble';
 import { StickerText } from '../../../features/stickers/StickerText';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { Text, View } from 'react-native';
@@ -53,6 +54,7 @@ function EntryBody({ line }: { line: RecordEntry }) {
   return <>
     {!!line.quote && <StickerText text={'引用：' + line.quote} style={styles.small} compact />}
     {place ? <PlaceMessage value={place} /> : !!line.body && <StickerText text={line.body} />}
-    <MomentMediaGrid media={line.media} />
+    {line.media.map((media) => media.mime === 'audio/mp4' && <VoiceBubble key={media.id} durationMs={media.durationMs} media={media} />)}
+    <MomentMediaGrid media={line.media.filter((media) => media.mime !== 'audio/mp4')} />
   </>;
 }

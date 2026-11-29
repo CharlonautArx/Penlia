@@ -1,15 +1,15 @@
 name: Liquid Glass Depth Android Release
 on:
   push:
-    branches: [codex/liquid-glass-targeted, codex/penlia-chat-color-swipe]
-    tags: [penlia-liquid-glass-targeted-qa-*, penlia-chat-color-swipe-qa-*]
+    branches: [codex/liquid-glass-targeted, codex/penlia-chat-color-swipe, codex/penlia-voice-messages]
+    tags: [penlia-liquid-glass-targeted-qa-*, penlia-chat-color-swipe-qa-*, penlia-voice-qa-*]
     paths: ['src/**', 'modules/**', 'app.config.js', 'assets/branding/**', 'tooling/**', '.github/workflows/liquid-glass-native.yml', 'scripts/liquid-glass-targeted-check.py']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
-    if: github.ref == 'refs/heads/codex/liquid-glass-targeted' || github.ref == 'refs/heads/codex/penlia-chat-color-swipe'
+    if: github.ref == 'refs/heads/codex/liquid-glass-targeted' || github.ref == 'refs/heads/codex/penlia-chat-color-swipe' || github.ref == 'refs/heads/codex/penlia-voice-messages'
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     strategy:
@@ -42,7 +42,7 @@ jobs:
         run: sdkmanager --channel=3 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.1.12297006'
       - run: npm ci && npm ci --prefix server --ignore-scripts && npm run typecheck && node --test --test-isolation=none tests/*.test.mjs
       - name: Use the CI-provisioned Java toolchain
-        if: matrix.abi == 'arm64-v8a' || github.ref_name == 'codex/penlia-chat-color-swipe'
+        if: matrix.abi == 'arm64-v8a' || github.ref_name == 'codex/penlia-chat-color-swipe' || github.ref_name == 'codex/penlia-voice-messages'
         run: |
           # React Native needs Java 17, which setup-java already installed.
           # Avoid resolving the optional download plugin from the Gradle Plugin Portal.
@@ -99,6 +99,9 @@ jobs:
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump xmltree out/Penlia-${{ matrix.abi }}.apk AndroidManifest.xml |
             grep -F 'android:allowBackup(0x01010280)=(type 0x12)0x0' > out/data-isolation.txt
           echo "$GITHUB_SHA" > out/source.txt
+          if test "$GITHUB_REF_NAME" = codex/penlia-voice-messages; then
+            grep -F "uses-permission: name='android.permission.RECORD_AUDIO'" out/badging.txt
+          fi
           ! grep -F "朋聊演示" out/badging.txt
           grep -Fx "native-code: '${{ matrix.abi }}'" out/badging.txt
           "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 out/Penlia-${{ matrix.abi }}.apk
@@ -130,7 +133,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: ${{ (github.ref_type == 'tag' || github.ref_name == 'codex/penlia-chat-color-swipe' || contains(github.event.head_commit.message, '[glass-review]')) && fromJSON('[35]') || fromJSON('[35,30]') }}
+        api: ${{ (github.ref_type == 'tag' || github.ref_name == 'codex/penlia-chat-color-swipe' || github.ref_name == 'codex/penlia-voice-messages' || contains(github.event.head_commit.message, '[glass-review]')) && fromJSON('[35]') || fromJSON('[35,30]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -143,9 +146,14 @@ jobs:
         run: |
           set -euo pipefail
           chat=false
+          voice=false
+          if test "$GITHUB_REF_NAME" = codex/penlia-voice-messages; then voice=true; fi
           if test "$GITHUB_REF_NAME" = codex/penlia-chat-color-swipe; then chat=true; fi
           if test "$GITHUB_REF_TYPE" = tag; then
-            if [[ "$GITHUB_REF_NAME" =~ ^penlia-chat-color-swipe-qa-([0-9]+)(-r[0-9]+)?(-launcher)?$ ]]; then
+            if [[ "$GITHUB_REF_NAME" =~ ^penlia-voice-qa-([0-9]+)-r[0-9]+$ ]]; then
+              voice=true
+              branch=codex/penlia-voice-messages
+            elif [[ "$GITHUB_REF_NAME" =~ ^penlia-chat-color-swipe-qa-([0-9]+)(-r[0-9]+)?(-launcher)?$ ]]; then
               chat=true
               branch=codex/penlia-chat-color-swipe
             else
@@ -156,7 +164,7 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$build_run" > "$RUNNER_TEMP/build-run.json"
             jq -e --arg branch "$branch" '.head_repository.full_name == "CharlonautArx/Penlia" and .head_branch == $branch and .path == ".github/workflows/liquid-glass-native.yml"' "$RUNNER_TEMP/build-run.json"
             client=$(jq -er .head_sha "$RUNNER_TEMP/build-run.json")
-            if test "$chat" = true; then
+            if test "$chat" = true || test "$voice" = true; then
               git diff --exit-code "$client" HEAD -- src modules plugins assets app.json app.config.js package.json package-lock.json tooling
             fi
           else
@@ -166,6 +174,7 @@ jobs:
           echo "run=$build_run" >> "$GITHUB_OUTPUT"
           echo "source=$client" >> "$GITHUB_OUTPUT"
           echo "chat=$chat" >> "$GITHUB_OUTPUT"
+          echo "voice=$voice" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: liquid-glass-x86_64-${{ steps.binary.outputs.source }}
@@ -177,7 +186,7 @@ jobs:
           test "$(cat out/source.txt)" = "${{ steps.binary.outputs.source }}"
           sha256sum -c out/sha256.txt
       - name: Retrieve the approved Liquid Glass simulator package
-        if: steps.binary.outputs.chat != 'true'
+        if: steps.binary.outputs.voice != 'true' && steps.binary.outputs.chat != 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
@@ -185,10 +194,10 @@ jobs:
           name: liquid-glass-x86_64-1ce66b7c7f87e5498c77db2f64279a2fff1a23eb
           path: approved/
       - name: Verify the approved simulator package
-        if: steps.binary.outputs.chat != 'true'
+        if: steps.binary.outputs.voice != 'true' && steps.binary.outputs.chat != 'true'
         run: echo '962352bbd843d51413ac39b9897af576751db58f23fb2e8fcff2b1dfa3d17ac9  approved/Penlia-x86_64.apk' | sha256sum -c
       - name: Retrieve the original offline simulator package for the three-install check
-        if: steps.binary.outputs.chat != 'true' && (endsWith(github.ref_name, '-full') || (github.ref_type != 'tag' && !contains(github.event.head_commit.message, '[glass-review]')))
+        if: steps.binary.outputs.voice != 'true' && steps.binary.outputs.chat != 'true' && (endsWith(github.ref_name, '-full') || (github.ref_type != 'tag' && !contains(github.event.head_commit.message, '[glass-review]')))
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
@@ -196,7 +205,7 @@ jobs:
           name: together-x86_64-f78d89295d78762259b2862ee5bdc799a14d1ab6
           path: original/
       - name: Verify the original simulator checksum
-        if: steps.binary.outputs.chat != 'true' && (endsWith(github.ref_name, '-full') || (github.ref_type != 'tag' && !contains(github.event.head_commit.message, '[glass-review]')))
+        if: steps.binary.outputs.voice != 'true' && steps.binary.outputs.chat != 'true' && (endsWith(github.ref_name, '-full') || (github.ref_type != 'tag' && !contains(github.event.head_commit.message, '[glass-review]')))
         run: sed 's#  out/#  original/#' original/sha256.txt | sha256sum -c
       - name: Retrieve the exact simulator baseline for the chat comparison
         if: steps.binary.outputs.chat == 'true' && env.LAUNCHER_REVIEW != 'true'
@@ -222,6 +231,13 @@ jobs:
         with:
           cmdline-tools-version: '16111833'
           packages: platform-tools
+      - name: Install tools for continuous touch and emulator microphone tests
+        if: steps.binary.outputs.voice == 'true'
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          mkdir -p "$RUNNER_TEMP/voice-touch"
+          javac -source 8 -target 8 -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d "$RUNNER_TEMP/voice-touch" scripts/PenliaVoiceTouch.java
+          "$ANDROID_HOME/build-tools/35.0.0/d8" --output "$RUNNER_TEMP/voice-touch.jar" "$RUNNER_TEMP/voice-touch/PenliaVoiceTouch.class"
       - name: Allow hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -248,6 +264,16 @@ jobs:
           echo 'DISPLAY=:93' >> "$GITHUB_ENV"
           echo 'LIBGL_ALWAYS_SOFTWARE=1' >> "$GITHUB_ENV"
           echo 'QT_QPA_PLATFORM=xcb' >> "$GITHUB_ENV"
+      - name: Start an isolated audio input for voice QA
+        if: steps.binary.outputs.voice == 'true'
+        run: |
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=penlia_qa
+          pactl set-default-source penlia_qa.monitor
+          echo 'PULSE_SOURCE=penlia_qa.monitor' >> "$GITHUB_ENV"
+          echo 'PULSE_SINK=penlia_qa' >> "$GITHUB_ENV"
+          echo 'QEMU_AUDIO_DRV=pa' >> "$GITHUB_ENV"
       - name: Review the real Android client
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
@@ -258,8 +284,8 @@ jobs:
           target: default
           profile: pixel_6
           disable-animations: false
-          emulator-options: -gpu host -timezone Asia/Shanghai -no-skin -skin 540x1200 -memory 3072 -cores 4 -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back emulated -camera-front emulated
-          script: /usr/bin/python3 scripts/liquid-glass-targeted-check.py out/Penlia-x86_64.apk evidence ${{ env.LAUNCHER_REVIEW == 'true' && '--launcher-comparison' || (steps.binary.outputs.chat == 'true' && '--chat-colors' || '') }}
+          emulator-options: -gpu host -timezone Asia/Shanghai -no-skin -skin 540x1200 -memory 3072 -cores 4 -feature -Vulkan ${{ steps.binary.outputs.voice == 'true' && '-allow-host-audio' || '-noaudio' }} -no-boot-anim -no-snapshot -camera-back emulated -camera-front emulated
+          script: /usr/bin/python3 scripts/liquid-glass-targeted-check.py out/Penlia-x86_64.apk evidence ${{ env.LAUNCHER_REVIEW == 'true' && '--launcher-comparison' || (steps.binary.outputs.voice == 'true' && '--voice' || steps.binary.outputs.chat == 'true' && '--chat-colors' || '') }}
       - name: Scan the evidence allowlist
         id: scan_evidence
         if: always()
