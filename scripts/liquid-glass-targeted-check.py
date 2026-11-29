@@ -410,7 +410,7 @@ def select_startup_frame(video, directory):
     (OUT / 'android-offline-startup.png').write_bytes(filename.read_bytes())
     log(f'PASS logo and wordmark both visible on real startup frame (normalized error {error:.3f})')
 
-def verify_branding():
+def launcher_snapshot(name):
     home = ('-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME')
     launcher = shell('cmd', 'package', 'resolve-activity', '--brief', *home).splitlines()[-1].split('/')[0]
     shell('am', 'force-stop', launcher)
@@ -420,20 +420,69 @@ def verify_branding():
     time.sleep(1)
     for _ in range(5):
         try:
-            find('朋聊', tries=1)
+            position = find('朋聊', tries=1)
             break
         except AssertionError:
             swipe(972, 444, 420)
             time.sleep(.6)
     else:
         raise AssertionError('The launcher does not show 朋聊')
-    screen('android-launcher')
+    screen(name)
+    return launcher, position
+
+
+def verify_branding():
+    launcher, _ = launcher_snapshot('android-launcher')
     shell('am', 'force-stop', launcher)
     shell('am', 'force-stop', PKG)
     with record('android-offline-cold-start'):
         launch()
     with tempfile.TemporaryDirectory() as frames:
         select_startup_frame(OUT / 'android-offline-cold-start.mp4', Path(frames))
+
+
+def launcher_comparison():
+    shell('wm', 'size', '540x1200')
+    shell('wm', 'density', '240')
+    shell('cmd', 'uimode', 'night', 'no')
+    shell('cmd', 'connectivity', 'airplane-mode', 'enable')
+    shell('svc', 'wifi', 'disable')
+    shell('settings', 'put', 'global', 'hide_error_dialogs', '1')
+    _, before = capture_installed_launcher('launcher-baseline/Penlia-x86_64.apk', 'launcher-before')
+    _, after = capture_installed_launcher(APK, 'launcher-after')
+    assert before == after, 'The launcher placed the icons in different grid cells'
+    x, y = before
+    box = (x - 46, y - 76, x + 46, y + 28)
+    with Image.open(OUT / 'launcher-before.png') as original, Image.open(OUT / 'launcher-after.png') as updated:
+        bounds = [artwork_bounds(image.convert('RGB').crop(box)) for image in (original, updated)]
+        pairs = Image.new('RGB', (original.width * 2, original.height + 28), 'white')
+        pairs.paste(original, (0, 28))
+        pairs.paste(updated, (original.width, 28))
+        draw = ImageDraw.Draw(pairs)
+        draw.text((14, 7), '0.1.14 before', fill='#222222')
+        draw.text((original.width + 14, 7), 'Artwork +15.8%', fill='#222222')
+        pairs.save(OUT / 'launcher-comparison.png')
+    widths = [right - left + 1 for left, _, right, _ in bounds]
+    heights = [bottom - top + 1 for _, top, _, bottom in bounds]
+    log(f'Launcher artwork before {widths[0]}x{heights[0]} px, after {widths[1]}x{heights[1]} px')
+    assert all(1.1 <= new / old <= 1.24 for old, new in zip((widths[0], heights[0]), (widths[1], heights[1]))), bounds
+    verify_branding()
+    log('PASS launcher artwork enlarged on Android API ' + str(API))
+
+
+def capture_installed_launcher(apk, name):
+    adb('install', '-r', str(apk))
+    return launcher_snapshot(name)
+
+
+def artwork_bounds(image):
+    # Ignore white, neutral system surfaces and the black app name.
+    pixels = image.load()
+    points = [(x, y) for y in range(image.height) for x in range(image.width)
+              if max(pixels[x, y]) - min(pixels[x, y]) >= 36]
+    assert points, 'No colored artwork in the launcher icon'
+    xs, ys = zip(*points)
+    return min(xs), min(ys), max(xs), max(ys)
 
 
 def chat_review():
@@ -473,6 +522,10 @@ def chat_review():
     if errors:
         raise SystemExit('Incomplete: ' + ', '.join(errors))
 
+
+if '--launcher-comparison' in sys.argv:
+    check('launcher-comparison', launcher_comparison)
+    raise SystemExit(1 if errors else 0)
 
 if '--chat-colors' in sys.argv:
     chat_review()
