@@ -2,6 +2,9 @@
 import contextlib
 from pathlib import Path
 import os
+import math
+import struct
+import threading
 import re
 import shlex
 import subprocess
@@ -547,13 +550,82 @@ def assert_no_voice():
     assert not voice_action_labels(), 'A canceled recording produced a voice bubble'
 
 
-def voice_playback():
-    tap('播放语音 ', prefix=True)
-    tap('暂停语音 ', prefix=True, tries=1)
-    find('播放语音 ', prefix=True)
-    tap('播放语音 ', prefix=True)
-    find('暂停语音 ', prefix=True, tries=1)
-    screen('playing-voice')
+def app_audio_playing():
+    uid = re.search(r'uid:(\d+)', shell('pm', 'list', 'packages', '-U', PKG)).group(1)
+    state = shell('dumpsys', 'audio')
+    return any('state:started' in line.lower() and re.search(r'(?:^|\D)' + uid + r'(?:\D|$)', line)
+               for line in state.splitlines())
+
+
+def wait_for_playing(expected):
+    for _ in range(8):
+        if app_audio_playing() == expected:
+            return
+        time.sleep(.25)
+    raise AssertionError(f'Android audio subsystem expected playing={expected}')
+
+
+def voice_playback(replay=True):
+    x, y = find('播放语音 ', prefix=True)
+    shell('input', 'tap', str(x), str(y))
+    wait_for_playing(True)
+    time.sleep(.45)
+    screen('playing-voice' if replay else 'playing-voice-reopened')
+    if replay:
+        shell('input', 'tap', str(x), str(y))
+        wait_for_playing(False)
+        shell('input', 'tap', str(x), str(y))
+        wait_for_playing(True)
+        time.sleep(.45)
+        screen('voice-replayed')
+    log('Android audio subsystem confirmed the voice playback state')
+
+
+def inject_test_microphone(active, stopped, errors):
+    # Google EmulatorController/AudioPacket protobuf fields. Only synthetic PCM is sent.
+    import grpc
+
+    def varint(value):
+        data = bytearray()
+        while value > 127:
+            data.append((value & 127) | 128)
+            value >>= 7
+        data.append(value)
+        return bytes(data)
+
+    samples = 882
+    silence = bytes(samples * 2)
+    tone = struct.pack('<882h', *(int(14000 * math.sin(2 * math.pi * 500 * i / 44100)) for i in range(samples)))
+    # 44.1 kHz, mono, signed 16-bit, real-time mode.
+    fmt = b'\x08' + varint(44100) + b'\x18\x01\x20\x01'
+
+    def packets():
+        while not stopped.is_set():
+            data = tone if active.is_set() else silence
+            yield b'\x0a' + varint(len(fmt)) + fmt + b'\x10' + varint(time.time_ns() // 1000) + b'\x1a' + varint(len(data)) + data
+            stopped.wait(.02)
+
+    try:
+        path = Path(os.environ.get('ANDROID_AVD_HOME', Path.home() / '.android' / 'avd')).parent
+        candidates = list((Path.home() / '.android' / 'avd' / 'running').glob('pid_*.ini'))
+        if os.environ.get('XDG_RUNTIME_DIR'):
+            candidates += list((Path(os.environ['XDG_RUNTIME_DIR']) / 'avd' / 'running').glob('pid_*.ini'))
+        candidates += list((path / 'avd' / 'running').glob('pid_*.ini'))
+        token = None
+        for candidate in candidates:
+            config = dict(line.split('=', 1) for line in candidate.read_text().splitlines() if '=' in line)
+            if config.get('grpc.port') == '8554' and config.get('grpc.token'):
+                token = config['grpc.token']
+        if not token:
+            raise RuntimeError('Emulator microphone credential unavailable')
+        with grpc.secure_channel('127.0.0.1:8554', grpc.local_channel_credentials()) as channel:
+            grpc.channel_ready_future(channel).result(timeout=5)
+            method = channel.stream_unary('/android.emulation.control.EmulatorController/injectAudio')
+            method(packets(), metadata=(('authorization', 'Bearer ' + token),), timeout=100)
+    except grpc.RpcError as error:
+        errors.append(error.code().name)
+    except Exception as error:
+        errors.append(type(error).__name__)
 
 
 def waveform_pixels(name, y):
@@ -574,11 +646,11 @@ def voice_review():
     shell('am', 'force-stop', 'com.android.launcher3')
     log(f'Android API {API}; offline; 540x1200 / 240dpi')
     log('Artifact SHA-256 ' + sha256(APK.read_bytes()).hexdigest())
-    microphone = subprocess.run(['adb', 'emu', 'avd', 'hostmicon'], capture_output=True, text=True)
-    log('Emulator host audio switch accepted: ' + str('OK' in microphone.stdout and 'KO' not in microphone.stdout))
-    tone = subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i',
-                             'sine=frequency=523:sample_rate=44100', '-af', 'volume=4', '-f', 'pulse', 'penlia_qa'],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    micron = threading.Event()
+    mic_done = threading.Event()
+    mic_errors = []
+    mic_thread = threading.Thread(target=inject_test_microphone, args=(micron, mic_done, mic_errors), daemon=True)
+    mic_thread.start()
     try:
         launch()
         route('chat/demo-azhu')
@@ -620,12 +692,12 @@ def voice_review():
 
         def continuous_voice():
             with record('03-hold-hover-return-send-replay'):
-                subprocess.run(['pactl', 'set-source-mute', 'penlia_qa.monitor', '1'], check=True)
+                micron.clear()
                 time.sleep(.6)
                 touch = voice_touch([editor, (*editor, 3400), (*cancel, 3700), (*editor, 5000)])
                 time.sleep(1.5)
                 screen('03-voice-recording-quiet')
-                subprocess.run(['pactl', 'set-source-mute', 'penlia_qa.monitor', '0'], check=True)
+                micron.set()
                 time.sleep(2.65)
                 screen('04-voice-cancel-hover')
                 time.sleep(3.95)
@@ -642,6 +714,7 @@ def voice_review():
             quiet = waveform_pixels('03-voice-recording-quiet', editor[1])
             loud = waveform_pixels('05-voice-return-and-wave', editor[1])
             log(f'Recorded waveform pixels under identical conditions: quiet={quiet}, tone={loud}')
+            assert not mic_errors, 'Virtual microphone: ' + ', '.join(mic_errors)
             assert quiet > 32 and loud > quiet + 90, 'The native microphone waveform did not respond to the synthetic tone'
         check('voice-wave-follows-microphone', waveform)
 
@@ -650,8 +723,7 @@ def voice_review():
             launch()
             route('chat/demo-azhu')
             assert len(voice_action_labels()) == 1
-            tap('播放语音 ', prefix=True)
-            find('暂停语音 ', prefix=True, tries=1)
+            voice_playback(replay=False)
         check('voice-relaunch-and-local-playback', persisted)
 
         def group_voice():
@@ -670,15 +742,14 @@ def voice_review():
                 assert len(voice_action_labels()) == 1
                 find('draft', kind='android.widget.EditText')
                 screen('08-group-voice-draft-retained')
-                tap('播放语音 ', prefix=True)
-                find('暂停语音 ', prefix=True, tries=1)
+                voice_playback(replay=False)
         check('voice-group-keyboard-draft-send-and-play', group_voice)
         for line in shell('dumpsys', 'gfxinfo', PKG).splitlines():
             if any(value in line for value in ('Total frames rendered:', 'Janky frames:', '50th percentile:', '90th percentile:')):
                 log(line.strip())
     finally:
-        tone.terminate()
-        tone.wait(timeout=10)
+        mic_done.set()
+        mic_thread.join(timeout=5)
     if errors:
         raise SystemExit('Incomplete: ' + ', '.join(errors))
 
