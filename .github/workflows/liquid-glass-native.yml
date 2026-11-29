@@ -125,6 +125,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+    env:
+      LAUNCHER_REVIEW: ${{ contains(github.event.head_commit.message, '[launcher-review]') || endsWith(github.ref_name, '-launcher') }}
     strategy:
       fail-fast: false
       matrix:
@@ -143,7 +145,7 @@ jobs:
           chat=false
           if test "$GITHUB_REF_NAME" = codex/penlia-chat-color-swipe; then chat=true; fi
           if test "$GITHUB_REF_TYPE" = tag; then
-            if [[ "$GITHUB_REF_NAME" =~ ^penlia-chat-color-swipe-qa-([0-9]+)(-r[0-9]+)?$ ]]; then
+            if [[ "$GITHUB_REF_NAME" =~ ^penlia-chat-color-swipe-qa-([0-9]+)(-r[0-9]+)?(-launcher)?$ ]]; then
               chat=true
               branch=codex/penlia-chat-color-swipe
             else
@@ -197,7 +199,7 @@ jobs:
         if: steps.binary.outputs.chat != 'true' && (endsWith(github.ref_name, '-full') || (github.ref_type != 'tag' && !contains(github.event.head_commit.message, '[glass-review]')))
         run: sed 's#  out/#  original/#' original/sha256.txt | sha256sum -c
       - name: Retrieve the exact simulator baseline for the chat comparison
-        if: steps.binary.outputs.chat == 'true' && !contains(github.event.head_commit.message, '[launcher-review]')
+        if: steps.binary.outputs.chat == 'true' && env.LAUNCHER_REVIEW != 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
@@ -205,7 +207,7 @@ jobs:
           name: liquid-glass-x86_64-34a3e8de5306ed5edb6b5de38d781b0584e94d74
           path: chat-baseline/
       - name: Retrieve the previously delivered 0.1.14 launcher baseline
-        if: contains(github.event.head_commit.message, '[launcher-review]')
+        if: env.LAUNCHER_REVIEW == 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
@@ -213,8 +215,9 @@ jobs:
           name: liquid-glass-x86_64-a2081108bef85040d57d864fa3aebe4fd410dbc3
           path: launcher-baseline/
       - name: Verify the launcher baseline checksum
-        if: contains(github.event.head_commit.message, '[launcher-review]')
-        run: (cd launcher-baseline && sed 's#  out/#  #' sha256.txt | sha256sum -c)
+        if: env.LAUNCHER_REVIEW == 'true'
+        run: |
+          sed 's#  out/#  launcher-baseline/#' launcher-baseline/sha256.txt | sha256sum -c
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
         with:
           cmdline-tools-version: '16111833'
@@ -256,7 +259,7 @@ jobs:
           profile: pixel_6
           disable-animations: false
           emulator-options: -gpu host -timezone Asia/Shanghai -no-skin -skin 540x1200 -memory 3072 -cores 4 -feature -Vulkan -noaudio -no-boot-anim -no-snapshot -camera-back emulated -camera-front emulated
-          script: /usr/bin/python3 scripts/liquid-glass-targeted-check.py out/Penlia-x86_64.apk evidence ${{ contains(github.event.head_commit.message, '[launcher-review]') && '--launcher-comparison' || (steps.binary.outputs.chat == 'true' && '--chat-colors' || '') }}
+          script: /usr/bin/python3 scripts/liquid-glass-targeted-check.py out/Penlia-x86_64.apk evidence ${{ env.LAUNCHER_REVIEW == 'true' && '--launcher-comparison' || (steps.binary.outputs.chat == 'true' && '--chat-colors' || '') }}
       - name: Scan the evidence allowlist
         id: scan_evidence
         if: always()
