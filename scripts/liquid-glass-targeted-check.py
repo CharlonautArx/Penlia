@@ -659,6 +659,7 @@ def voice_review():
         editor = find('消息', kind='android.widget.EditText')
         screen('01-voice-idle')
         shell('pm', 'revoke', PKG, 'android.permission.RECORD_AUDIO')
+        shell('pm', 'clear-permission-flags', PKG, 'android.permission.RECORD_AUDIO', 'user-set', 'user-fixed')
         def permission_denial():
             with record('02-voice-permission'):
                 touch = voice_touch([editor, (*editor, 1150)])
@@ -903,7 +904,7 @@ def voice_stress():
         check_files(clips('demo-xiaoman'))
     check('voice-file-read-error-and-interruption-recovery', regression_unreadable_file)
 
-    def at_limit(label, cancel):
+    def at_limit(label, cancel, existing):
         if 'mInputShown=true' in shell('dumpsys', 'input_method'):
             back()
         editor = find(label, kind='android.widget.EditText')
@@ -914,6 +915,7 @@ def voice_stress():
         time.sleep(61.5)
         assert contact.poll() is None
         find('已录满 60 秒 · 松手发送，上滑取消', tries=1)
+        assert contact.poll() is None and clips('demo-linlu') == existing, 'The recording was sent without release'
         screen('voice-cap-cancel-held' if cancel else 'voice-cap-send-held')
         assert contact.wait(timeout=16) == 0
         time.sleep(.7)
@@ -951,8 +953,9 @@ def voice_stress():
         assert len(clips('demo-linlu')) == 24
         for seconds in (1, 2, 4, 10, 30):
             send_hold('消息', seconds * 1000 + 200)
-        assert len(clips('demo-linlu')) == 29
-        at_limit('消息', False)
+        saved = clips('demo-linlu')
+        assert len(saved) == 29
+        at_limit('消息', False, saved)
         values = clips('demo-linlu')
         assert len(values) == 30
         check_files(values)
@@ -967,7 +970,7 @@ def voice_stress():
             log(f'Actual AAC/MP4 container duration of capped recording: {duration:.6f}s')
         log('PASS voice-cap-send')
         check('voice-real-bubble-widths', widths_for_real_clips)
-        at_limit('消息', True)
+        at_limit('消息', True, values)
         assert clips('demo-linlu') == values
         log('PASS voice-cap-cancel')
         log('Direct chat: 30 new unique, readable voice files verified in offline storage.')
@@ -996,12 +999,16 @@ if '--voice' in sys.argv:
     refining = Path('voice-legacy/Penlia-x86_64.apk').is_file()
     if refining:
         check('voice-version-upgrade-and-cold-start', legacy_voice_and_launcher)
+        adb('unroot')
+        adb('wait-for-device')
     try:
         voice_review()
     except SystemExit:
         if not refining:
             raise
     if refining:
+        adb('root')
+        adb('wait-for-device')
         voice_stress()
     raise SystemExit(1 if errors else 0)
 
