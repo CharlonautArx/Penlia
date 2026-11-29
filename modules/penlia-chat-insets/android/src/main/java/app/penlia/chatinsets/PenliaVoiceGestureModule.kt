@@ -7,8 +7,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.EditText
-import com.facebook.react.bridge.ReactContext
-import com.facebook.react.uimanager.UIManagerHelper
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -25,10 +23,9 @@ class PenliaVoiceGestureModule : Module() {
     Name("PenliaVoiceGesture")
     Events("onHold")
     AsyncFunction("bind") { id: String, editorTag: Int, controlsTag: Int, delay: Int, diameter: Double, gap: Double ->
-      val react = appContext.reactContext as? ReactContext ?: return@AsyncFunction false
-      val ui = UIManagerHelper.getUIManagerForReactTag(react, editorTag) ?: return@AsyncFunction false
-      val editor = runCatching { ui.resolveView(editorTag) }.getOrNull() as? EditText ?: return@AsyncFunction false
-      val controls = runCatching { ui.resolveView(controlsTag) }.getOrNull() ?: return@AsyncFunction false
+      val root = appContext.currentActivity?.window?.decorView ?: return@AsyncFunction false
+      val editor = root.findViewById<View>(editorTag) as? EditText ?: return@AsyncFunction false
+      val controls = root.findViewById<View>(controlsTag) ?: return@AsyncFunction false
       bindings.remove(id)?.dispose()
       bindings[id] = Hold(id, editor, controls, delay.toLong(), diameter.toFloat() / 2, gap)
       true

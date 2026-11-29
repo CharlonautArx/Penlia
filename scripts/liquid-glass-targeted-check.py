@@ -578,14 +578,15 @@ def voice_review():
         editor = find('消息', kind='android.widget.EditText')
         screen('01-voice-idle')
         shell('pm', 'revoke', PKG, 'android.permission.RECORD_AUDIO')
-        # Probe the real Android permission dialog, then grant for deterministic subsequent gestures.
-        with record('02-voice-permission'):
-            touch = voice_touch([editor, (*editor, 1150)])
-            assert touch.wait(timeout=12) == 0
-            screen('02-voice-permission')
-            find('permission_allow_foreground_only_button', resource_suffix=True)
-            tap('permission_deny_button', resource_suffix=True)
-            assert_no_voice()
+        def permission_denial():
+            with record('02-voice-permission'):
+                touch = voice_touch([editor, (*editor, 1150)])
+                assert touch.wait(timeout=12) == 0
+                screen('02-voice-permission')
+                find('permission_allow_foreground_only_button', resource_suffix=True)
+                tap('permission_deny_button', resource_suffix=True)
+                assert_no_voice()
+        check('voice-permission-denial', permission_denial)
         shell('pm', 'grant', PKG, 'android.permission.RECORD_AUDIO')
         shell('am', 'force-stop', PKG)
         launch()
