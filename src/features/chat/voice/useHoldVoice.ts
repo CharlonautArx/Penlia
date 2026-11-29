@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getRecordingPermissionsAsync, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type RefObject } from 'react';
 import { AppState, findNodeHandle, Platform, type TextInput, type View } from 'react-native';
 import { usePanGesture } from 'react-native-gesture-handler';
@@ -43,6 +43,7 @@ function remove(uri?: string | null) {
 
 export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | null>, delivery?: VoiceDelivery) {
   const { reduced } = useAppearance();
+  const screenFocused = useIsFocused();
   const { account, key } = delivery ?? {};
   const storedKey = delivery && 'penlia.chat-voice.pending.v1.' + encodeURIComponent(delivery.account) + '.' + delivery.key;
   const draft = useLocalDocument<VoicePending | null>(storedKey, async () => {
@@ -237,7 +238,7 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
     }
   }
 
-  const enabled = !!delivery && !delivery.disabled && Platform.OS !== 'web' && !draft.loading && draft.value === null && !sending;
+  const enabled = screenFocused && !!delivery && !delivery.disabled && Platform.OS !== 'web' && !draft.loading && draft.value === null && !sending;
   const nativeHandler = useRef<(phase: 'start' | 'hover' | 'leave' | 'send' | 'cancel') => void>(() => {});
   nativeHandler.current = (phase) => {
     if (phase === 'start') {

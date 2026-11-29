@@ -427,7 +427,7 @@ function Conversation({ person, initialDraft, chromeHeight }: { person: Relation
     return <SelectionCheck active={!!(report.selected || manage.selected)} checked={!!(report.selected ?? manage.selected)?.has(message.id)}
       toggle={() => report.selected ? report.toggle(message.id) : manage.toggle(message.id)}><View style={position === message.id && local.highlight}>
       {block && <ChatTimestamp value={message.timestamp} />}
-      <ChatBubble bare={!!invitation || 'text' in message && isBuiltInStickerOnly(message.text) || 'kind' in message && message.kind === 'image' || !message.recordId && 'text' in message && !!parsePlaceCard(message.text)} mine={message.mine} first={first} last={last} onActions={(anchor) => manage.setMenu(managed(message), anchor)}
+      <ChatBubble selfInteractive={!('text' in message) && message.kind === 'voice'} bare={!!invitation || 'text' in message && isBuiltInStickerOnly(message.text) || 'kind' in message && message.kind === 'image' || !message.recordId && 'text' in message && !!parsePlaceCard(message.text)} mine={message.mine} first={first} last={last} onActions={(anchor) => manage.setMenu(managed(message), anchor)}
         textMessage={'text' in message && !invitation && !message.recordId && !message.callRecord && isTextMessageBody(message.text)}
         avatar={<Pressable accessibilityRole="button" accessibilityLabel={'查看' + person.name + '的资料'} hitSlop={4}
           onPress={() => router.push({ pathname: '/person/[id]', params: { id: person.userId } })}>

@@ -81,26 +81,28 @@ function messageDate(value: number) {
   return day + ' ' + date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-export function ChatBubble({ mine, first, last, author, avatar, children, onActions, bare, textMessage }: {
+export function ChatBubble({ mine, first, last, author, avatar, children, onActions, bare, textMessage, selfInteractive }: {
   mine: boolean; first: boolean; last: boolean; author?: string; avatar?: ReactNode;
-  bare?: boolean; textMessage: boolean; children: ReactNode; onActions: (anchor?: { x: number; y: number }) => void;
+  bare?: boolean; textMessage: boolean; selfInteractive?: boolean; children: ReactNode; onActions: (anchor?: { x: number; y: number }) => void;
 }) {
   const wall = useWallpaperLabel();
   const { scheme } = useAppearance();
   const glassFill = mine ? (textMessage && scheme === 'light' ? ui.lightBlue : ui.blue) : ui.white;
+  const surface = bare ? ui.bareBubble : [ui.bubble, mine ? ui.sent : ui.received,
+    !last && (mine ? ui.sentJoined : ui.receivedJoined), isLiquidGlass && glassFill];
+  const content = <ChatBubbleInk.Provider value={isLiquidGlass && !bare ? '#172A3A' : undefined}>{children}</ChatBubbleInk.Provider>;
   return <View style={[ui.messageRow, mine && ui.sentRow, first && ui.firstMessage]}>
     {!mine && <View style={ui.bubbleAvatar}>{first && avatar}</View>}
     <View style={[ui.messageContent, mine && ui.sentContent]}>
       {!!author && first && !mine && <Text numberOfLines={1} style={[ui.sender, wall]}>{author}</Text>}
-      <Pressable
+      {selfInteractive ? <View style={surface}>{content}</View> : <Pressable
         onLongPress={({ nativeEvent }) => onActions({ x: nativeEvent.pageX, y: nativeEvent.pageY })}
         accessibilityActions={[{ name: 'longpress', label: '消息操作' }]}
         onAccessibilityAction={({ nativeEvent }) => { if (nativeEvent.actionName === 'longpress') onActions(); }}
         delayLongPress={380}
-        style={({ pressed }) => [bare ? ui.bareBubble : [ui.bubble, mine ? ui.sent : ui.received,
-          !last && (mine ? ui.sentJoined : ui.receivedJoined), isLiquidGlass && glassFill], pressed && ui.pressedBubble]}>
-        <ChatBubbleInk.Provider value={isLiquidGlass && !bare ? '#172A3A' : undefined}>{children}</ChatBubbleInk.Provider>
-      </Pressable>
+        style={({ pressed }) => [surface, pressed && ui.pressedBubble]}>
+        {content}
+      </Pressable>}
     </View>
   </View>;
 }

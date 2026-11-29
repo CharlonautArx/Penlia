@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -51,8 +52,11 @@ class PenliaVoiceGestureModule : Module() {
     private var ownsTouch = false
     private var active = false
     private var hovering = false
+    private var editorHadFocus = false
+    private var wasSoftInputEnabled = true
     private val recognize = Runnable {
       if (!editor.isAttachedToWindow || !editor.hasWindowFocus()) return@Runnable
+      if (!editorHadFocus) editor.showSoftInputOnFocus = false
       val cancellation = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, downX, downY, 0)
       try { editor.onTouchEvent(cancellation) }
       finally { cancellation.recycle() }
@@ -71,6 +75,8 @@ class PenliaVoiceGestureModule : Module() {
         MotionEvent.ACTION_DOWN -> {
           finish(false)
           ownsTouch = false
+          editorHadFocus = editor.hasFocus()
+          wasSoftInputEnabled = editor.showSoftInputOnFocus
           downX = event.x
           downY = event.y
           downTime = event.downTime
@@ -109,7 +115,17 @@ class PenliaVoiceGestureModule : Module() {
 
     private fun finish(send: Boolean) {
       main.removeCallbacks(recognize)
-      if (active) emit(if (send) "send" else "cancel")
+      if (active) {
+        if (!editorHadFocus) {
+          if (editor.hasFocus()) {
+            editor.clearFocus()
+            editor.context.getSystemService(InputMethodManager::class.java)
+              ?.hideSoftInputFromWindow(editor.windowToken, 0)
+          }
+          editor.showSoftInputOnFocus = wasSoftInputEnabled
+        }
+        emit(if (send) "send" else "cancel")
+      }
       active = false
       hovering = false
     }

@@ -1,4 +1,4 @@
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text } from 'react-native';
@@ -56,6 +56,9 @@ export function VoiceBubble({ durationMs, uri, media, load, onLongPress }: {
         assigned.current = true;
       }
       if (status.didJustFinish || status.duration > 0 && status.currentTime >= status.duration - 0.05) await player.seekTo(0);
+      if (!live.current || AppState.currentState !== 'active') return;
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true, shouldPlayInBackground: false,
+        interruptionMode: 'mixWithOthers' });
       if (!live.current || AppState.currentState !== 'active') return;
       stopVoicePlayback();
       playing = () => { try { player.pause(); } catch { /* Released by Expo. */ } };

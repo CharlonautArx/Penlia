@@ -296,7 +296,7 @@ export default function GroupConversation() {
           return <SelectionCheck active={!!(report.selected || manage.selected)} checked={!!(report.selected ?? manage.selected)?.has(item.id)}
             toggle={() => report.selected ? report.toggle(item.id) : manage.toggle(item.id)}><View>
             {block && <ChatTimestamp value={timestamp} />}
-            <ChatBubble bare={!item.recordId && ((!item.media.length && isBuiltInStickerOnly(item.content)) || !item.content && item.media.length > 0 &&
+            <ChatBubble selfInteractive={item.media[0]?.mime === 'audio/mp4'} bare={!item.recordId && ((!item.media.length && isBuiltInStickerOnly(item.content)) || !item.content && item.media.length > 0 &&
               item.media.every(({ mime }) => mime.startsWith('image/')) || !!parsePlaceCard(item.content))} mine={mine} first={block || item.senderId !== older?.senderId}
               textMessage={!!item.content && !item.recordId && !item.media.length && isTextMessageBody(item.content)}
               last={!newer || item.senderId !== newer.senderId || startsMessageBlock(Date.parse(newer.sentAt), timestamp)}
