@@ -7,6 +7,7 @@ const publicKeys = new Set([
   'EXPO_PUBLIC_EASEMOB_APP_KEY',
   'EXPO_PUBLIC_PENLIA_UI_DEMO',
   'EXPO_PUBLIC_PENLIA_LIQUID_GLASS',
+  'EXPO_PUBLIC_PENLIA_PENLILI',
 ]);
 
 function validatePublicConfig(env) {
@@ -16,6 +17,8 @@ function validatePublicConfig(env) {
     if (key.startsWith('EXPO_PUBLIC_') && !publicKeys.has(key))
       throw new Error('Unapproved public build variable: ' + key);
   }
+  if (env.EXPO_PUBLIC_PENLIA_PENLILI === '1' && env.EXPO_PUBLIC_PENLIA_LIQUID_GLASS !== '1')
+    throw new Error('The Penlili preview requires the isolated Liquid Glass profile.');
   const stage = env.EAS_BUILD_PROFILE;
   const api = env.EXPO_PUBLIC_API_URL?.trim();
   if (env.EXPO_PUBLIC_PENLIA_LIQUID_GLASS === '1' &&

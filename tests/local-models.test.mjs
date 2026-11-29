@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { audienceAllows, canSeeEntry, defaultPrivacy, selectableAudience } from '../src/features/space/model.ts';
-import { confirmName, creditConversation, emptyPet, feedPet, foods, proposeName } from '../src/features/pet/model.ts';
+import { confirmName, creditConversation, emptyPet, feedPet, migratePetDocuments, proposeName } from '../src/features/pet/model.ts';
 
 const owner = 'owner';
 const now = Date.UTC(2026, 10, 19, 8);
@@ -51,9 +51,9 @@ test('a pending name or rename needs confirmation by the other participant', () 
 
 test('pet energy comes from a two-sided exchange, and replay does not add energy', () => {
   const pet = confirmName(proposeName(emptyPet(), '云团', now), now, true);
-  const a = { id: 'simulated-1', mine: true, timestamp: now, text: '你好' };
+  const a = { id: 'simulated-1', mine: true, timestamp: now };
   const b = { ...a, id: 'simulated-2' };
-  const later = { id: 'simulated-3', mine: false, timestamp: now + 7 * day, text: '见面聊' };
+  const later = { id: 'simulated-3', mine: false, timestamp: now + 7 * day };
   const waiting = creditConversation(pet, [a, b]);
   assert.equal(waiting.energy, 0);
   assert.equal(waiting.vitality, pet.vitality);
@@ -62,29 +62,38 @@ test('pet energy comes from a two-sided exchange, and replay does not add energy
   assert.equal(played.vitality, 47);
   assert.equal(creditConversation(played, [a, b, later]), played);
   assert.equal(creditConversation(played, []), played);
-  assert.equal(feedPet(played, foods[1], now), played);
-  const fed = feedPet(played, foods[0], now);
+  assert.equal(feedPet(played, '', now), played);
+  const fed = feedPet(played, 'feed-1', now);
   assert.equal(fed.energy, 0);
-  assert.equal(fed.vitality, 53);
-  assert.equal(fed.last.label, '奶茶');
+  assert.equal(fed.vitality, 54);
+  assert.equal(fed.last.label, '聊天能量');
+  const funded = { ...fed, energy: 8 };
+  assert.equal(feedPet(funded, 'feed-1', now + 100), funded);
 });
 
-test('repeated phrases, fast exchanges and excessive same-day exchanges do not farm energy', () => {
+test('only unique two-sided events count, at most four times per 24 hours', () => {
   let pet = confirmName(proposeName(emptyPet(), '云团', now), now, true);
-  const turn = (n, at, mineText, otherText) => [
-    { id: 'simulated-m' + n, mine: true, timestamp: at, text: mineText },
-    { id: 'simulated-o' + n, mine: false, timestamp: at + 1, text: otherText },
+  const turn = (n, at) => [
+    { id: 'simulated-m' + n, mine: true, timestamp: at },
+    { id: 'simulated-o' + n, mine: false, timestamp: at + 1 },
   ];
-  pet = creditConversation(pet, turn(1, now, '周六一起散步', '下午来找我'));
+  const first = turn(1, now);
+  const bodyTrap = { ...first[0], get text() { throw new Error('pet read the conversation body'); } };
+  pet = creditConversation(pet, [bodyTrap, first[1]]);
   assert.equal(pet.energy, 4);
-  pet = creditConversation(pet, turn(2, now + 5_000, '再带一杯咖啡', '正好想喝拿铁'));
+  assert.equal(creditConversation(pet, first), pet);
+  pet = creditConversation(pet, turn(2, now + 5_000));
   assert.equal(pet.energy, 4);
-  pet = creditConversation(pet, turn(3, now + 121_000, '周六一起散步！！', '下午来找我'));
-  assert.equal(pet.energy, 4);
-  for (let n = 4; n < 9; n++) {
-    pet = creditConversation(pet, turn(n, now + n * 180_000, '我找到了第' + n + '个好去处', '等我看第' + n + '个'));
-  }
+  for (let n = 3; n < 9; n++) pet = creditConversation(pet, turn(n, now + n * 180_000));
   assert.equal(pet.energy, 16);
-  pet = creditConversation(pet, turn(10, now + 2 * day, '很久没见了', '今天聊聊近况吧'));
+  pet = creditConversation(pet, turn(10, now + 2 * day));
   assert.equal(pet.energy, 20);
+});
+
+test('pet migration discards old content digests and preserves the existing pet', () => {
+  const pet = { ...emptyPet(), name: '小澄', energy: 19, vitality: 49, seen: ['simulated-demo'] };
+  const old = { friend: { ...pet, fingerprints: { mine: ['obsolete'] } } };
+  assert.deepEqual(migratePetDocuments(old), { friend: pet });
+  const current = { friend: pet };
+  assert.equal(migratePetDocuments(current), current);
 });

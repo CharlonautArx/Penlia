@@ -1,13 +1,3 @@
-export const foods = [
-  { id: 'tea', name: '奶茶', emoji: '🧋', cost: 4, gain: 6, mood: '抱着奶茶慢慢喝' },
-  { id: 'cake', name: '小蛋糕', emoji: '🍰', cost: 6, gain: 10, mood: '今天多一点甜' },
-  { id: 'fries', name: '薯条', emoji: '🍟', cost: 7, gain: 12, mood: '和你们分享一把' },
-  { id: 'pizza', name: '披萨', emoji: '🍕', cost: 8, gain: 14, mood: '吃饱了想伸个懒腰' },
-  { id: 'burger', name: '汉堡', emoji: '🍔', cost: 10, gain: 17, mood: '满满的满足感' },
-  { id: 'hotpot', name: '火锅', emoji: '🍲', cost: 12, gain: 21, mood: '热气腾腾，刚刚好' },
-] as const;
-export type Food = typeof foods[number];
-
 export type Pet = {
   name?: string;
   proposal?: { name: string; at: number };
@@ -16,12 +6,12 @@ export type Pet = {
   waiting?: { side: 'mine' | 'theirs'; at: number };
   seen: string[];
   creditTimes?: number[];
-  fingerprints?: Partial<Record<'mine' | 'theirs', string[]>>;
+  fedEvents?: string[];
   last?: { kind: 'named' | 'chat' | 'food'; at: number; label?: string };
   mood?: string;
 };
 export type PetDocument = Record<string, Pet>;
-type ChatEvent = { id: string; timestamp: number; mine: boolean; text: string };
+export type PetChatEvent = { id: string; timestamp: number; mine: boolean };
 
 export const emptyPet = (): Pet => ({ energy: 0, vitality: 0, seen: [] });
 
@@ -40,44 +30,49 @@ export function confirmName(pet: Pet, at: number, byOther: boolean) {
 const DAY = 86_400_000;
 const CREDIT_COOLDOWN = 120_000;
 
-function fingerprint(text: string) {
-  const normalized = text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  if (Array.from(normalized).length < 2 || new Set(normalized).size < 2) return undefined;
-  let hash = 2166136261;
-  for (const character of normalized) hash = Math.imul(hash ^ character.codePointAt(0)!, 16777619);
-  return (hash >>> 0).toString(36);
-}
+export const energyMeal = { cost: 4, gain: 7, label: '聊天能量' } as const;
 
-export function creditConversation(pet: Pet, messages: ChatEvent[]) {
+export function creditConversation(pet: Pet, events: PetChatEvent[]) {
   if (!pet.name) return pet;
   const seen = new Set(pet.seen);
   let next = pet;
-  for (const message of messages.slice(-160)) {
-    if (!message.id.startsWith('simulated-') || seen.has(message.id)) continue;
-    seen.add(message.id);
-    const side = message.mine ? 'mine' : 'theirs';
-    const key = fingerprint(message.text);
-    const recent = next.fingerprints?.[side] ?? [];
-    if (!key || recent.includes(key)) continue;
-    const fingerprints = { ...next.fingerprints, [side]: [...recent.slice(-7), key] };
-    if (next.waiting && next.waiting.side !== side && message.timestamp >= next.waiting.at) {
-      const creditTimes = (next.creditTimes ?? []).filter((time) => message.timestamp - time < DAY);
-      const latest = creditTimes.at(-1);
-      const eligible = creditTimes.length < 4 && (latest === undefined || message.timestamp - latest >= CREDIT_COOLDOWN);
-      next = eligible ? { ...next, fingerprints, waiting: undefined, creditTimes: [...creditTimes, message.timestamp],
-        energy: Math.min(99, next.energy + 4), vitality: Math.min(100, next.vitality + 2), mood: undefined,
-        last: { kind: 'chat', at: message.timestamp } } : { ...next, fingerprints, waiting: undefined, creditTimes };
-    } else if (!next.waiting || message.timestamp >= next.waiting.at) {
-      next = { ...next, fingerprints, waiting: { side, at: message.timestamp } };
+  for (const event of events.slice(-160)) {
+    if (!event.id.startsWith('simulated-') || seen.has(event.id) || !Number.isFinite(event.timestamp)) continue;
+    seen.add(event.id);
+    const side = event.mine ? 'mine' : 'theirs';
+    const latestCredit = (next.creditTimes ?? []).at(-1);
+    if (event.timestamp < (next.waiting?.at ?? latestCredit ?? 0)) continue;
+    if (next.waiting?.side === side) continue;
+    if (!next.waiting) {
+      next = { ...next, waiting: { side, at: event.timestamp } };
+      continue;
     }
+    const creditTimes = (next.creditTimes ?? []).filter(time => event.timestamp - time < DAY);
+    const eligible = creditTimes.length < 4 && (latestCredit === undefined || event.timestamp - latestCredit >= CREDIT_COOLDOWN);
+    next = eligible ? { ...next, waiting: undefined, creditTimes: [...creditTimes, event.timestamp],
+      energy: Math.min(99, next.energy + 4), vitality: Math.min(100, next.vitality + 2), mood: undefined,
+      last: { kind: 'chat', at: event.timestamp } } : { ...next, waiting: undefined, creditTimes };
   }
   return seen.size === pet.seen.length ? next : { ...next, seen: [...seen].slice(-192) };
 }
 
-export function feedPet(pet: Pet, food: Food, at: number) {
-  if (!pet.name || pet.energy < food.cost) return pet;
-  return { ...pet, energy: pet.energy - food.cost, vitality: Math.min(100, pet.vitality + food.gain),
-    mood: food.mood, last: { kind: 'food' as const, at, label: food.name } };
+export function feedPet(pet: Pet, operationId: string, at: number) {
+  if (!pet.name || pet.energy < energyMeal.cost || !operationId || pet.fedEvents?.includes(operationId)) return pet;
+  return { ...pet, energy: pet.energy - energyMeal.cost, vitality: Math.min(100, pet.vitality + energyMeal.gain),
+    fedEvents: [...(pet.fedEvents ?? []).slice(-31), operationId], mood: '心满意足，想在你身旁多待一会儿',
+    last: { kind: 'food' as const, at, label: energyMeal.label } };
+}
+
+export function migratePetDocuments(data: PetDocument) {
+  let result = data;
+  for (const [id, pet] of Object.entries(data)) {
+    if ('fingerprints' in pet) {
+      const { fingerprints: _old, ...clean } = pet as Pet & { fingerprints?: unknown };
+      if (result === data) result = { ...data };
+      result[id] = clean;
+    }
+  }
+  return result;
 }
 
 export function petMood(pet: Pet) {

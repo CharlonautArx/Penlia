@@ -22,14 +22,17 @@ module.exports = ({ config: base }) => {
     return [plugin[0], { ...plugin[1], cameraPermission, microphonePermission }];
   });
   const liquidGlass = process.env.EXPO_PUBLIC_PENLIA_LIQUID_GLASS === '1';
-  const packageId = liquidGlass ? 'app.penlia.mobile.liquidglass.targeted' : 'app.penlia.mobile.preview';
+  const penlili = process.env.EXPO_PUBLIC_PENLIA_PENLILI === '1';
+  const packageId = penlili ? 'app.penlia.mobile.liquidglass.penlili'
+    : liquidGlass ? 'app.penlia.mobile.liquidglass.targeted' : 'app.penlia.mobile.preview';
   return {
     ...config,
-    version: liquidGlass ? '0.1.16' : '0.1.11',
-    scheme: liquidGlass ? 'penlia-liquid-targeted' : 'penlia-preview',
+    ...(penlili && { name: '朋聊 · Penlili' }),
+    version: penlili ? '0.1.17' : liquidGlass ? '0.1.16' : '0.1.11',
+    scheme: penlili ? 'penlia-penlili' : liquidGlass ? 'penlia-liquid-targeted' : 'penlia-preview',
     platforms: ['android', 'ios', 'web'],
     plugins: [...plugins, './plugins/with-penlia-call-pip', ['expo-camera', { cameraPermission, microphonePermission, barcodeScannerEnabled: true }]],
-    android: { ...config.android, package: packageId, versionCode: liquidGlass ? 28 : 23, ...(liquidGlass && { allowBackup: false }) },
+    android: { ...config.android, package: packageId, versionCode: penlili ? 29 : liquidGlass ? 28 : 23, ...(liquidGlass && { allowBackup: false }) },
     ios: { ...config.ios, bundleIdentifier: packageId },
   };
 };

@@ -2,6 +2,7 @@ const path = require('node:path');
 const { getDefaultConfig } = require('expo/metro-config');
 
 const config = getDefaultConfig(__dirname);
+if (!config.resolver.assetExts.includes('html')) config.resolver.assetExts.push('html');
 const fixturePaths = new Set(['data', 'places', 'visuals', 'space', 'pets', 'phone', 'calls', 'life', 'life-fixtures', 'life-assets'].map((name) => path.join(__dirname, 'src', 'demo', name)));
 const disabledFixtures = path.join(__dirname, 'src', 'demo', 'inactive.ts');
 
