@@ -39,6 +39,8 @@ const actions = new Map();
 const zoneId = new Set(['hair', 'cheekL', 'cheekR', 'ear', 'hand', 'belly', 'feed', 'orbit', 'head']);
 const localA = new T.Vector3();
 const localB = new T.Vector3();
+const gazeRotation = new T.Quaternion();
+const gazeEuler = new T.Euler();
 const ray = new T.Raycaster();
 const screen = new T.Vector2();
 const clockSet = [
@@ -338,6 +340,8 @@ function setFace(mesh, blur, dt) {
     PuffL:mood==='Pout'?wave*.83:0, PuffR:mood==='Pout'?wave:0,
     PokeL:pokeSide==='cheekL'?Math.sin(poked*Math.PI*.8)*.90:0,
     PokeR:pokeSide==='cheekR'?Math.sin(poked*Math.PI*.8):0,
+    GazeX:modes.reduced?0:clamp(pointerLook.x+Math.sin(sceneTime*.91)*.22,-1,1),
+    GazeY:modes.reduced?0:clamp(-pointerLook.y+Math.sin(sceneTime*.84+1)*.17,-1,1),
   };
   for (const [key,index] of Object.entries(dict)) {
     const target = targets[key] ?? 0;
@@ -354,7 +358,9 @@ function animate(dt) {
     blinkAt=sceneTime+2+random()*4.2;
   }
   const blink=modes.reduced?0:Math.max(0,1-Math.abs((blinkEnded-sceneTime)/.085-1));
+  rig.head.quaternion.copy(rig.restHead);
   mixer.update(modes.reduced?0:dt);
+  rig.restHead.copy(rig.head.quaternion);
   for (const mesh of expressionMeshes) setFace(mesh,blink,dt);
   const age = sceneTime-moodStart;
   const breath=modes.reduced?0:Math.sin(sceneTime*1.78)*.008;
@@ -364,8 +370,8 @@ function animate(dt) {
   character.scale.set(1+breath*.38,1+breath,1+breath*.48);
   pointerLook.multiplyScalar(Math.exp(-dt*(gesture?1.8:3.4)));
   if (!modes.reduced) {
-    rig.look.rotation.y=pointerLook.x*.12;
-    rig.look.rotation.x=pointerLook.y*.073;
+    gazeEuler.set(pointerLook.y*.076,pointerLook.x*.18,0);
+    rig.head.quaternion.multiply(gazeRotation.setFromEuler(gazeEuler));
   }
   targetMotion.multiplyScalar(Math.exp(-dt*(gesture?1.4:5.2)));
   hairMotion.lerp(targetMotion,1-Math.exp(-dt*10));
@@ -379,7 +385,10 @@ function animate(dt) {
   stars.material.uniforms.wind.value.copy(hair.material.uniforms.wind.value);
   stars.material.uniforms.pulse.value=glow;
   for (const mat of signals) mat.opacity=T.MathUtils.smoothstep(Math.cos(yaw+dance),-.32,.28);
-  for (const mat of irisMaterials) mat.emissiveIntensity=.24+glow*.42;
+  for (const mat of irisMaterials) {
+    mat.emissiveIntensity=.24+glow*.42;
+    if (mat.map && !modes.reduced) mat.map.rotation=Math.sin(sceneTime*.72)*.045+glow*.13;
+  }
   if (feeding) {
     const phase=sceneTime-feeding.start;
     const t=T.MathUtils.smoothstep(phase,.11,.91);
@@ -614,9 +623,10 @@ async function boot() {
     const look=new T.Group();
     character.add(look);
     look.add(asset.scene);
-    rig={look};
+    const head=asset.scene.getObjectByName('Head');
     const anchor=asset.scene.getObjectByName('Hair');
-    if(!anchor||asset.animations.length<14) throw new Error('rig');
+    if(!head||!anchor||asset.animations.length<14) throw new Error('rig');
+    rig={head,restHead:head.quaternion.clone()};
     const originalMeshes=[];
     asset.scene.traverse(mesh=>{
       if(mesh.isMesh) originalMeshes.push(mesh);
@@ -627,7 +637,10 @@ async function boot() {
       if(mesh.morphTargetDictionary) expressionMeshes.push(mesh);
       const name=mesh.name+' '+(mesh.parent.name??'');
       if (/HairSignal/.test(name)) {mesh.renderOrder=8; mesh.material.transparent=true; signals.add(mesh.material); continue;}
-      if (/Iris[RL]/.test(name)) irisMaterials.add(mesh.material);
+      if (/Iris[RL]/.test(name)) {
+        irisMaterials.add(mesh.material);
+        mesh.material.map?.center.set(.5,.5);
+      }
       mesh.frustumCulled=false;
       if (/Ear[RL]|Fold[RL]/.test(name)) mesh.userData.zone='ear';
       else if (/Dumpling_hand|Rib-knit|Sleeve/.test(name)) mesh.userData.zone='hand';

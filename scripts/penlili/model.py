@@ -294,6 +294,14 @@ for side,suffix in ((-1,"L"),(1,"R")):
         sculpt_key(part,"Blink",lambda v, h=cz:Vector((v.x,v.y,h+(v.z-h)*.055)))
         sculpt_key(part,"Squint",lambda v,h=cz:Vector((v.x,v.y,h+(v.z-h)*(.47 if v.z>h else .62))))
         sculpt_key(part,"Wide",lambda v,h=cz:Vector((v.x,v.y,h+(v.z-h)*1.065)))
+    # Offset the lens and its separate glints across the cornea without
+    # dragging the eyelid or the skin mesh along with the gaze.
+    for part in (opal,top,bead):
+        for axis in ("X","Y"):
+            key=sculpt_key(part,"Gaze"+axis,lambda v,a=axis: Vector((
+                v.x+(.024 if a=="X" else 0),v.y-.007,v.z+(.018 if a=="Y" else 0))))
+            key.slider_min=-1
+            key.slider_max=1
     head_parts.extend(eyes[suffix][1])
 
 smile = stroke("Expression · smile line", [(x,face_front(x,z,.012),z,weight) for x,z,weight in
