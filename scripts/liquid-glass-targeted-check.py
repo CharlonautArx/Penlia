@@ -660,6 +660,9 @@ def voice_review():
         screen('01-voice-idle')
         shell('pm', 'revoke', PKG, 'android.permission.RECORD_AUDIO')
         shell('pm', 'clear-permission-flags', PKG, 'android.permission.RECORD_AUDIO', 'user-set', 'user-fixed')
+        launch()
+        route('chat/demo-azhu')
+        editor = find('消息', kind='android.widget.EditText')
         def permission_denial():
             with record('02-voice-permission'):
                 touch = voice_touch([editor, (*editor, 1150)])
@@ -883,14 +886,15 @@ def voice_stress():
             assert shell('sh', '-c', 'if test -s ' + shlex.quote(file_path(uri)) + '; then echo readable; fi') == 'readable'
 
     def regression_unreadable_file():
+        shell('am', 'force-stop', PKG)
+        launch()
         route('chat/demo-xiaoman')
+        find('小满')
         old = clips('demo-xiaoman')
         path = file_path(old[-1][1])
         held_path = path + '.qa-hidden'
         shell('mv', path, held_path)
         try:
-            if 'mInputShown=true' in shell('dumpsys', 'input_method'):
-                back()
             label = '播放语音 0:' + str(math.ceil(old[-1][2] / 1000)).zfill(2)
             tap(label)
             time.sleep(1)
