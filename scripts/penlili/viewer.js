@@ -1,6 +1,5 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const canvas = document.querySelector('canvas');
 const modes = { dark: false, reduced: false, eco: false, playing: true, funded: false, sound: false };
@@ -214,45 +213,6 @@ function makeEnergy() {
   group.userData.sparks = sparks;
   stage.add(group);
   return group;
-}
-
-function batchCostume(source) {
-  const collections = new Map();
-  const removable = [];
-  // The GLB contains individual source parts. A material batch can share the
-  // exported skeleton and inverse transforms when it has no morph targets.
-  source.updateMatrixWorld(true);
-  source.traverse(obj => {
-    if (!obj.isSkinnedMesh || obj.morphTargetDictionary || !obj.parent || !obj.geometry.index) return;
-    if (!/^Jacket|Hood|Zip|Tooth|Diagonal|Marigold|Pocket|Snap|^Sleeve|^Rib-knit|^Dumpling hand|^Turned/.test(obj.name)
-        && !/^Jacket|Hood|Zip|Tooth|Diagonal|Marigold|Pocket|Snap|^Sleeve|^Rib-knit|^Dumpling hand|^Turned/.test(obj.parent.name)) return;
-    const category = /hand|Rib-knit|Sleeve/.test(obj.name + obj.parent.name) ? 'hand' : 'belly';
-    const key = obj.material.uuid + category;
-    const batch = collections.get(key) ?? [];
-    if (batch.length && (batch[0].skeleton !== obj.skeleton || !batch[0].bindMatrix.equals(obj.bindMatrix))) return;
-    batch.push(obj);
-    collections.set(key,batch);
-  });
-  for (const parts of collections.values()) {
-    if (parts.length < 2) continue;
-    const names=Object.keys(parts[0].geometry.attributes).sort().join();
-    const compatible=parts.filter(p=>Object.keys(p.geometry.attributes).sort().join()===names);
-    if (compatible.length < 2) continue;
-    const geo=mergeGeometries(compatible.map(p=>p.geometry));
-    if (!geo) continue;
-    const merged=new T.SkinnedMesh(geo,parts[0].material);
-    merged.name='Batch '+parts[0].material.name;
-    source.add(merged);
-    merged.bind(parts[0].skeleton,parts[0].bindMatrix);
-    merged.frustumCulled=false;
-    merged.userData.zone=/hand|Rib-knit|Sleeve/.test(parts[0].name + parts[0].parent.name) ? 'hand' : 'belly';
-    if (!/Signal/.test(parts[0].material.name)) hitMeshes.push(merged);
-    removable.push(...compatible);
-  }
-  for (const old of removable) {
-    old.removeFromParent();
-    old.geometry.dispose();
-  }
 }
 
 function receive(data) {
@@ -631,19 +591,28 @@ async function boot() {
     asset.scene.traverse(mesh=>{
       if(mesh.isMesh) originalMeshes.push(mesh);
     });
-    batchCostume(asset.scene);
+    const signalMaterials=new Map();
     for(const mesh of originalMeshes){
       if(!mesh.parent) continue;
       if(mesh.morphTargetDictionary) expressionMeshes.push(mesh);
       const name=mesh.name+' '+(mesh.parent.name??'');
-      if (/HairSignal/.test(name)) {mesh.renderOrder=8; mesh.material.transparent=true; signals.add(mesh.material); continue;}
+      if (/HairSignal/.test(name)) {
+        const source=mesh.material;
+        const separate=signalMaterials.get(source) ?? source.clone();
+        signalMaterials.set(source,separate);
+        mesh.material=separate;
+        mesh.renderOrder=8;
+        separate.transparent=true;
+        signals.add(separate);
+        continue;
+      }
       if (/Iris[RL]/.test(name)) {
         irisMaterials.add(mesh.material);
         mesh.material.map?.center.set(.5,.5);
       }
       mesh.frustumCulled=false;
-      if (/Ear[RL]|Fold[RL]/.test(name)) mesh.userData.zone='ear';
-      else if (/Dumpling_hand|Rib-knit|Sleeve/.test(name)) mesh.userData.zone='hand';
+      if (/Mobile.Ears|Ear[RL]|Fold[RL]/.test(name)) mesh.userData.zone='ear';
+      else if (/Dumpling_hand|Sleeve/.test(name)) mesh.userData.zone='hand';
       else if (/Head|Nose|Brow|Expression|Eye|Iris|Painted/.test(name)) mesh.userData.zone='head';
       else mesh.userData.zone='belly';
       hitMeshes.push(mesh);

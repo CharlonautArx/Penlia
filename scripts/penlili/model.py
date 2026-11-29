@@ -570,6 +570,20 @@ rig["Runtime coordinate conversion"] = "GLB meters, +Y up, +Z front"
 scene["Penlili"] = "Original by the Penlia brand. Scene, mesh, materials, rig and authored pose clips."
 scene["Volume"] = "Mobile ray-march geometry and star positions are editable in scripts/penlili/viewer.js."
 if MOBILE:
+    # Merge stable topology by attachment and hit category. The one shared
+    # armature modifier remains on each batch and retains all vertex weights.
+    join("Mobile Jacket",spine_parts)
+    join("Mobile Sleeves Hand L",list(arm_parts["L"]))
+    join("Mobile Sleeves Hand R",list(arm_parts["R"]))
+    join("Mobile Legs",list(leg_parts["L"])+list(leg_parts["R"]))
+    join("Mobile Ears",ear_parts["L"]+ear_parts["R"])
+    join("Mobile HairSignal",logo)
+    join("Mobile Head details",[part for part in head_parts
+        if part != face and part.data.shape_keys is None])
+    bpy.ops.object.select_all(action="DESELECT")
+    rig.select_set(True)
+    for part in rig.children:
+        part.select_set(True)
     for track in rig.animation_data.nla_tracks:
         track.mute=False
     bpy.ops.export_scene.gltf(filepath=str((OUT/"penlili.glb").resolve()),
