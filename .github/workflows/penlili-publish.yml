@@ -1,0 +1,91 @@
+name: Publish the isolated Penlili preview
+on:
+  push:
+    tags: ['penlili-publish-*']
+permissions: {}
+jobs:
+  collect:
+    if: github.repository == 'CharlonautArx/Penlia'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check that both APKs and the recording came from the reviewed build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^penlili-publish-([0-9]+)(-r[0-9]+)?$ ]]
+          run="${BASH_REMATCH[1]}"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "$RUNNER_TEMP/source.json"
+          jq -e '.head_repository.full_name == "CharlonautArx/Penlia" and .head_branch == "codex/penlili-3d" and .path == ".github/workflows/penlili-android.yml" and .conclusion == "success"' "$RUNNER_TEMP/source.json"
+          source=$(jq -er .head_sha "$RUNNER_TEMP/source.json")
+          git diff --exit-code "$source" HEAD -- app.json app.config.js metro.config.js src modules plugins tooling package.json package-lock.json scripts/penlili/model.py scripts/penlili/viewer.js scripts/penlili/bundle.mjs assets/penlili/mobile.html assets/penlili/penlili.glb assets/penlili/penlili.blend
+          gh run download "$run" -n penlili-arm64-v8a -D arm
+          gh run download "$run" -n penlili-x86_64 -D x86
+          gh run download "$run" -n penlili-android-35 -D native
+          test "$(cat arm/source.txt)" = "$source"
+          test "$(cat x86/source.txt)" = "$source"
+          for same in index.android.bundle.sha256 AndroidManifest.xml.sha256; do
+            cmp "arm/$same" "x86/$same"
+          done
+          for abi in arm x86; do
+            (cd "$abi" && sed 's#  out/#  #' sha256.txt | sha256sum --check)
+          done
+          for check in 'offline draw' 'ray-picked hair' 'repeated cheek' 'drag outside' 'feed consumes' 'background, relaunch' 'low-quality rendering'; do
+            grep -Fq "PASS $check" native/android-15.txt
+          done
+          grep -Fq "$source" assets/penlili/review/Penlili-validation.md
+          grep -Fq "package: name='app.penlia.mobile.liquidglass.penlili' versionCode='29' versionName='0.1.17'" arm/badging.txt
+          mkdir delivery
+          cp arm/Penlili-arm64-v8a.apk delivery/Penlili-0.1.17-arm64.apk
+          cp arm/badging.txt delivery/android-package.txt
+          cp arm/source.txt native/{android-15.txt,android-penlili-interactions.mp4} delivery/
+          cp native/android-petlili-idle.png delivery/Penlili-Android-light.png
+          cp native/android-petlili-dark.png delivery/Penlili-Android-dark.png
+          cp assets/penlili/{penlili.blend,penlili.glb} assets/penlili/review/* delivery/
+          (
+            cd delivery
+            sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS.txt"
+            mv "$RUNNER_TEMP/SHA256SUMS.txt" SHA256SUMS.txt
+          )
+      - name: Scan the delivery
+        run: |
+          curl -fSsL --retry 2 -o "$RUNNER_TEMP/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          (cd "$RUNNER_TEMP" && echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz' | sha256sum --check && tar -xzf gitleaks.tar.gz gitleaks)
+          (cd delivery && zip -q "$RUNNER_TEMP/proof.zip" ./*.md ./*.png ./*.mp4 ./*.txt)
+          python3 scripts/scan-release.py --config .gitleaks.toml --scanner "$RUNNER_TEMP/gitleaks" delivery/*.apk delivery/*.zip "$RUNNER_TEMP/proof.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: penlili-delivery
+          path: delivery/
+          retention-days: 3
+  publish:
+    needs: collect
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: penlili-delivery
+          path: delivery/
+      - name: Publish a private repository prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd delivery
+          sha256sum --check SHA256SUMS.txt
+          source=$(cat source.txt)
+          [[ "$source" =~ ^[0-9a-f]{40}$ ]]
+          tag=penlili-preview-0.1.17-${source:0:7}
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$source" \
+            --prerelease --latest=false --title '朋聊 · Penlili 0.1.17 独立体验版' \
+            --notes-file release-notes.md ./*
