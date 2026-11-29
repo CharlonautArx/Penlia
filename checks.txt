@@ -1,0 +1,6 @@
+Launcher artwork before 38x30 px, after 44x35 px
+LaunchState: COLD
+TotalTime: 1099
+PASS logo and wordmark both visible on real startup frame (normalized error 0.176)
+PASS launcher artwork enlarged on Android API 35
+PASS launcher-comparison
