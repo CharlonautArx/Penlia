@@ -55,14 +55,14 @@ def nodes():
     return tree
 
 
-def find(label=None, kind=None, tries=3, prefix=False):
+def find(label=None, kind=None, tries=3, prefix=False, resource_suffix=False):
     for _ in range(tries):
         try:
             for node in nodes():
                 if kind and node.get('class') != kind:
                     continue
                 values = [node.get('text', ''), node.get('content-desc', ''), node.get('resource-id', '')]
-                if label and not any(v == label or v.startswith(label + '，') or (prefix and v.startswith(label)) for v in values):
+                if label and not any(v == label or v.startswith(label + '，') or (prefix and v.startswith(label)) or (resource_suffix and v.endswith('/' + label)) for v in values):
                     continue
                 box = [int(n) for n in re.findall(r'\d+', node.get('bounds', ''))]
                 if len(box) == 4 and box[0] < box[2] and box[1] < box[3]:
@@ -582,9 +582,9 @@ def voice_review():
         with record('02-voice-permission'):
             touch = voice_touch([editor, (*editor, 1150)])
             assert touch.wait(timeout=12) == 0
-            find('com.android.permissioncontroller:id/permission_allow_foreground_only_button')
             screen('02-voice-permission')
-            tap('com.android.permissioncontroller:id/permission_deny_button')
+            find('permission_allow_foreground_only_button', resource_suffix=True)
+            tap('permission_deny_button', resource_suffix=True)
             assert_no_voice()
         shell('pm', 'grant', PKG, 'android.permission.RECORD_AUDIO')
         shell('am', 'force-stop', PKG)

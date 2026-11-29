@@ -1,4 +1,4 @@
-import { GestureDetector } from 'react-native-gesture-handler';
+import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { VoiceCancel, VoiceHighlights, VoiceWave } from './voice/VoiceControls';
 import { useHoldVoice, type VoiceDelivery } from './voice/useHoldVoice';
@@ -180,7 +180,7 @@ export function MessageComposer({ label, placeholder, value, onChange, maxLength
     cursorColor={floating ? ink : undefined} contextMenuHidden={voice.held}
     multiline scrollEnabled maxLength={maxLength} value={value} onChangeText={onChange}
     style={[ui.composerInput, floating && ui.floatingInput, floating && { color: ink }, fade]} />;
-  return <View onLayout={onLayout} style={floating ? ui.floatingComposer : ui.composer}>
+  return <GestureHandlerRootView onLayout={onLayout} style={floating ? ui.floatingComposer : ui.composer}>
     {mode && <View style={ui.composerMode}>{mode}</View>}
     {!!(voice.pending || voice.error) && <Notice
       action={voice.pending && !voice.sending ? voice.pending.uncertain ? '清除' : '重试' : undefined}
@@ -222,7 +222,7 @@ export function MessageComposer({ label, placeholder, value, onChange, maxLength
       </Animated.View>
       {(voice.enabled || voice.held) && <VoiceCancel morph={voice.morph} glow={voice.cancelGlow} source={glassSource ?? backdrop} />}
     </Animated.View>
-  </View>;
+  </GestureHandlerRootView>;
 }
 
 const ui = StyleSheet.create({
