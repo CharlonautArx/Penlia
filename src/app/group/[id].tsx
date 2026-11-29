@@ -196,9 +196,11 @@ export default function GroupConversation() {
     working.current = true;
     setBusy(true);
     try {
+      const base64 = await new File(clip.uri).base64().catch(() => {
+        throw new Error('暂时无法读取本机录音，可以重试。');
+      });
       const { media } = await request<{ media: VoiceMedia }>('/chat-voice', {
-        method: 'POST', body: { clientId: clip.voiceId, mime: 'audio/mp4', durationMs: clip.durationMs,
-          base64: await new File(clip.uri).base64() },
+        method: 'POST', body: { clientId: clip.voiceId, mime: 'audio/mp4', durationMs: clip.durationMs, base64 },
       });
       await request(groupPath + '/messages', { method: 'POST', body: { clientId: clip.voiceId,
         content: '', mediaIds: [media.id], silent: quiet, noReply, replyTo: manage.quote?.id, voice: true } });

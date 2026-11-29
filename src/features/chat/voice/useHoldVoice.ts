@@ -113,6 +113,7 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
     clearInterval(attempt.meter);
     clearTimeout(attempt.limit);
     let temporary: string | null = null;
+    let durable: string | undefined;
     let clip: VoiceClip | undefined;
     try {
       const status = recorder.getStatus();
@@ -126,14 +127,18 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
         return;
       }
       const input = new File(temporary);
-      if (!input.exists || !input.size || input.size > maximumVoiceBytes) throw new Error('这段录音不可用，请重新录制。');
+      const bytes = input.size;
+      if (!input.exists || !bytes || bytes > maximumVoiceBytes) throw new Error('这段录音不可用，请重新录制。');
       const folder = new Directory(Paths.document, 'penlia-chat-voice', encodeURIComponent(account));
       folder.create({ intermediates: true, idempotent: true });
       const voiceId = randomUUID();
       const output = new File(folder, voiceId + '.m4a');
-      input.copy(output);
-      clip = { voiceId, uri: output.uri, bytes: output.size, durationMs: Math.round(durationMs) };
+      durable = output.uri;
+      await input.copy(output);
+      if (!output.exists || output.size !== bytes) throw new Error('未能完整保存录音。');
+      clip = { voiceId, uri: durable, bytes, durationMs: Math.round(durationMs) };
     } catch {
+      remove(durable);
       if (focused.current && deliver) setError('录音未能保存，请重新录制。');
     } finally {
       remove(temporary);
