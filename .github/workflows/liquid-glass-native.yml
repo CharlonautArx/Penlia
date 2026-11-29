@@ -185,6 +185,25 @@ jobs:
         run: |
           test "$(cat out/source.txt)" = "${{ steps.binary.outputs.source }}"
           sha256sum -c out/sha256.txt
+      - name: Identify the voice lifecycle upgrade
+        id: voice_upgrade
+        if: steps.binary.outputs.voice == 'true'
+        run: |
+          if grep -Fq "versionCode='28'" out/badging.txt; then
+            echo 'verify=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Retrieve the last delivered voice APK for the upgrade regression
+        if: steps.voice_upgrade.outputs.verify == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46244273037
+          name: liquid-glass-x86_64-1a81bdca26b2f79ba20c6ab7c5faf27d1894851a
+          path: voice-legacy/
+      - name: Verify the previous APK checksum
+        if: steps.voice_upgrade.outputs.verify == 'true'
+        run: |
+          echo 'a24a7463c1ad1b2838c67ae339e0cbedad9e84456ccc58f9a978b96ac7f8a8dc  voice-legacy/Penlia-x86_64.apk' | sha256sum -c
       - name: Retrieve the approved Liquid Glass simulator package
         if: steps.binary.outputs.voice != 'true' && steps.binary.outputs.chat != 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093

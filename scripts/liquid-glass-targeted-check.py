@@ -1,5 +1,8 @@
 """Review the isolated Release with real Android UI, screenshot and HWUI evidence."""
 import contextlib
+import json
+import sqlite3
+from urllib.parse import unquote
 from pathlib import Path
 import os
 import math
@@ -678,7 +681,7 @@ def voice_review():
             assert touch.wait(timeout=12) == 0
             time.sleep(.6)
             assert_no_voice()
-            touch = voice_touch([editor, (*editor, 900), (270, editor[1] - 215, 400)])
+            touch = voice_touch([editor, (*editor, 900), (417, editor[1] - 248, 400)])
             assert touch.wait(timeout=12) == 0
             time.sleep(.6)
             assert_no_voice()
@@ -761,9 +764,246 @@ def voice_review():
         raise SystemExit('Incomplete: ' + ', '.join(errors))
 
 
+
+def voice_storage():
+    """Read counts and durations from the isolated offline emulator while it is idle."""
+    root = '/data/user/0/' + PKG + '/databases/'
+    with tempfile.TemporaryDirectory() as path:
+        for name, table in [('RKStorage', 'catalystLocalStorage'), ('AsyncStorage', 'Storage')]:
+            if shell('sh', '-c', 'if test -f ' + shlex.quote(root + name) + '; then echo ready; fi') != 'ready':
+                continue
+            local = Path(path) / name
+            adb('pull', root + name, str(local))
+            for suffix in ('-wal', '-shm'):
+                try:
+                    adb('pull', root + name + suffix, str(local) + suffix)
+                except subprocess.CalledProcessError:
+                    pass
+            with sqlite3.connect(local) as db:
+                names = db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                for (table_name,) in names:
+                    if table_name not in {'catalystLocalStorage', 'Storage', 'storage'}:
+                        continue
+                    rows = dict(db.execute('SELECT key,value FROM ' + table_name))
+                    return {key: json.loads(value) for key, value in rows.items()
+                            if key.startswith('penlia.chat-voice.pending.') or key in {'penlia.demo.preview.v1', 'penlia.demo-media.v1'}}
+    raise AssertionError('The emulator does not expose the expected offline SQLite fixture')
+
+
+def file_path(uri):
+    value = str(uri)
+    assert value.startswith('file:///data/') and (PKG + '/files/') in value
+    return unquote(value.removeprefix('file://'))
+
+
+def collect_voice(room, group=False):
+    saved = voice_storage()
+    if not group:
+        return [(entry['id'], entry['uri'], entry['durationMs']) for entry in saved.get('penlia.demo-media.v1', {}).get(room, [])
+                if entry['kind'] == 'voice']
+    return [(entry['id'], audio['demoUri'], audio['durationMs'])
+            for entry in saved.get('penlia.demo.preview.v1', {}).get('rows', {}).get('groupLines', [])
+            if entry.get('groupId') == room and not entry.get('recalled')
+            for audio in entry.get('media', []) if audio['mime'] == 'audio/mp4']
+
+
+def send_hold(label, milliseconds=1650, cancel=False):
+    if 'mInputShown=true' in shell('dumpsys', 'input_method'):
+        back()
+    editor = find(label, kind='android.widget.EditText')
+    event = voice_touch([editor, (*editor, milliseconds)], canceled=cancel)
+    assert event.wait(timeout=milliseconds / 1000 + 10) == 0
+    time.sleep(.5)
+
+
+def legacy_voice_and_launcher():
+    shell('wm', 'size', '540x1200')
+    shell('wm', 'density', '240')
+    shell('cmd', 'uimode', 'night', 'no')
+    shell('cmd', 'connectivity', 'airplane-mode', 'enable')
+    shell('svc', 'wifi', 'disable')
+    shell('settings', 'put', 'global', 'hide_error_dialogs', '1')
+    adb('push', str(Path(os.environ['RUNNER_TEMP']) / 'voice-touch.jar'), '/data/local/tmp/voice-touch.jar')
+    # Only the offline disposable AOSP emulator is rooted for storage assertions.
+    assert 'root' in adb('root').lower()
+    adb('wait-for-device')
+    _, before = capture_installed_launcher('voice-legacy/Penlia-x86_64.apk', 'launcher-before')
+    shell('pm', 'grant', PKG, 'android.permission.RECORD_AUDIO')
+    launch()
+    route('chat/demo-xiaoman')
+    send_hold('消息', 1850)
+    find('播放语音 ', prefix=True)
+    previous = collect_voice('demo-xiaoman')
+    assert len(previous) == 1
+    legacy_key = 'penlia.chat-voice.pending.v1.demo-self.peer-demo-xiaoman'
+    assert legacy_key in voice_storage() and voice_storage()[legacy_key] is None
+    shell('am', 'force-stop', PKG)
+    launch()
+    route('chat/demo-xiaoman')
+    find('暂时无法读取此设备上的记录。')
+    screen('legacy-null-blocks-recording')
+    log('Reproduced prior Release failure after a successful voice and a cold conversation reopen.')
+    _, after = capture_installed_launcher(APK, 'launcher-after')
+    assert before == after
+    x, y = before
+    box = (x - 46, y - 76, x + 46, y + 28)
+    with Image.open(OUT / 'launcher-before.png') as old, Image.open(OUT / 'launcher-after.png') as new:
+        bounds = [artwork_bounds(image.convert('RGB').crop(box)) for image in (old, new)]
+        dimensions = [(r-l+1, b-t+1) for l, t, r, b in bounds]
+        offset = bounds[0][1] - bounds[1][1]
+        assert 1 <= offset <= 4, bounds
+        assert abs(bounds[0][0] - bounds[1][0]) <= 1 and all(abs(a-b) <= 2 for a,b in zip(*dimensions)), bounds
+        log(f'Launcher icon shift {offset}px up; color artwork size {dimensions[0]} -> {dimensions[1]}')
+        pair = Image.new('RGB', (old.width * 2, old.height), 'white')
+        pair.paste(old, (0, 0))
+        pair.paste(new, (old.width, 0))
+        pair.save(OUT / 'launcher-comparison.png')
+    log('PASS voice-launcher-shift')
+    verify_branding()
+    log('PASS voice-cold-start-artwork')
+    launch()
+    route('chat/demo-xiaoman')
+    assert collect_voice('demo-xiaoman') == previous
+    send_hold('消息', 3500)
+    assert len(collect_voice('demo-xiaoman')) == 2
+    screen('voice-after-legacy-upgrade')
+    log('PASS voice-legacy-null-recovery')
+
+
+def voice_stress():
+    def clips(room, group=False):
+        return collect_voice(room, group)
+
+    def check_files(items):
+        assert len({entry[0] for entry in items}) == len(items)
+        assert len({entry[1] for entry in items}) == len(items)
+        for _, uri, duration in items:
+            assert 350 <= duration <= 60000
+            assert shell('sh', '-c', 'if test -s ' + shlex.quote(file_path(uri)) + '; then echo readable; fi') == 'readable'
+
+    def regression_unreadable_file():
+        route('chat/demo-xiaoman')
+        old = clips('demo-xiaoman')
+        path = file_path(old[-1][1])
+        held_path = path + '.qa-hidden'
+        shell('mv', path, held_path)
+        try:
+            if 'mInputShown=true' in shell('dumpsys', 'input_method'):
+                back()
+            label = '播放语音 0:' + str(math.ceil(old[-1][2] / 1000)).zfill(2)
+            tap(label)
+            time.sleep(1)
+            assert not app_audio_playing(), 'A missing file unexpectedly played'
+            send_hold('消息', 1600, cancel=True)
+            send_hold('消息', 1750)
+            assert len(clips('demo-xiaoman')) == len(old) + 1
+            assert clips('demo-xiaoman')[:len(old)] == old
+        finally:
+            shell('mv', held_path, path)
+        check_files(clips('demo-xiaoman'))
+    check('voice-file-read-error-and-interruption-recovery', regression_unreadable_file)
+
+    def at_limit(label, cancel):
+        if 'mInputShown=true' in shell('dumpsys', 'input_method'):
+            back()
+        editor = find(label, kind='android.widget.EditText')
+        targets = [editor, (*editor, 68500)]
+        if cancel:
+            targets.append((270, editor[1] - 188, 650))
+        contact = voice_touch(targets)
+        time.sleep(61.5)
+        assert contact.poll() is None
+        find('已录满 60 秒 · 松手发送，上滑取消', tries=1)
+        screen('voice-cap-cancel-held' if cancel else 'voice-cap-send-held')
+        assert contact.wait(timeout=16) == 0
+        time.sleep(.7)
+
+    def widths_for_real_clips():
+        if 'mInputShown=true' in shell('dumpsys', 'input_method'):
+            back()
+        widths = {}
+        for node in nodes():
+            label = node.get('content-desc', '')
+            match = re.fullmatch(r'播放语音 (\d+):(\d\d)', label)
+            if match:
+                seconds = int(match[1]) * 60 + int(match[2])
+                box = [int(n) for n in re.findall(r'\d+', node.get('bounds', ''))]
+                if len(box) == 4 and box[2] > box[0] and box[3] - box[1] > 30:
+                    widths[seconds] = box[2] - box[0]
+        log('Voice widths on Android in px (duration second -> width): ' + str(sorted(widths.items())))
+        assert all(key in widths for key in (1, 2, 4, 10, 30, 60)), widths
+        values = [widths[key] for key in (1, 2, 4, 10, 30, 60)]
+        assert values == sorted(set(values)), values
+        screen('voice-bubble-widths')
+
+    def direct_stress():
+        route('chat/demo-linlu')
+        old = clips('demo-linlu')
+        assert not old
+        for index in range(24):
+            send_hold('消息')
+            if index in {4, 11, 17}:
+                voice_playback(replay=False)
+                send_hold('消息', cancel=True)
+                shell('am', 'force-stop', PKG)
+                launch()
+                route('chat/demo-linlu')
+        assert len(clips('demo-linlu')) == 24
+        for seconds in (1, 2, 4, 10, 30):
+            send_hold('消息', seconds * 1000 + 110)
+        assert len(clips('demo-linlu')) == 29
+        at_limit('消息', False)
+        values = clips('demo-linlu')
+        assert len(values) == 30
+        check_files(values)
+        capped = values[-1]
+        assert 59_000 < capped[2] <= 60_000
+        with tempfile.TemporaryDirectory() as path:
+            local = Path(path) / 'capped.m4a'
+            adb('pull', file_path(capped[1]), str(local))
+            duration = float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+                 '-of', 'default=noprint_wrappers=1:nokey=1', str(local)], text=True).strip())
+            assert 59 < duration <= 60, duration
+            log(f'Actual AAC/MP4 container duration of capped recording: {duration:.6f}s')
+        log('PASS voice-cap-send')
+        check('voice-real-bubble-widths', widths_for_real_clips)
+        at_limit('消息', True)
+        assert clips('demo-linlu') == values
+        log('PASS voice-cap-cancel')
+        log('Direct chat: 30 new unique, readable voice files verified in offline storage.')
+    check('voice-direct-30-continuous-sends', direct_stress)
+
+    def group_stress():
+        route('group/preview-weekend')
+        old = clips('preview-weekend', True)
+        for index in range(30):
+            send_hold('群消息')
+            if index in {5, 12, 19, 26}:
+                voice_playback(replay=False)
+                send_hold('群消息', cancel=True)
+            if index in {9, 20}:
+                shell('am', 'force-stop', PKG)
+                launch()
+                route('group/preview-weekend')
+        values = clips('preview-weekend', True)
+        assert len(values) == len(old) + 30
+        check_files(values)
+        screen('voice-group-30-sends')
+        log('Group chat: 30 new unique, readable voice files verified in offline storage.')
+    check('voice-group-30-continuous-sends', group_stress)
+
 if '--voice' in sys.argv:
-    voice_review()
-    raise SystemExit(0)
+    refining = Path('voice-legacy/Penlia-x86_64.apk').is_file()
+    if refining:
+        check('voice-version-upgrade-and-cold-start', legacy_voice_and_launcher)
+    try:
+        voice_review()
+    except SystemExit:
+        if not refining:
+            raise
+    if refining:
+        voice_stress()
+    raise SystemExit(1 if errors else 0)
 
 if '--launcher-comparison' in sys.argv:
     check('launcher-comparison', launcher_comparison)

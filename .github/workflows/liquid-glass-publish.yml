@@ -52,6 +52,11 @@ jobs:
             mkdir delivery
             version=$(sed -n "s/^package: .*versionName='\([0-9][0-9.]*\)'.*$/\1/p" arm/badging.txt)
             [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+            if test "$version" = '0.1.16'; then
+              for check in voice-legacy-null-recovery voice-launcher-shift voice-cold-start-artwork voice-file-read-error-and-interruption-recovery voice-direct-30-continuous-sends voice-group-30-continuous-sends voice-real-bubble-widths voice-cap-send voice-cap-cancel; do
+                grep -Fxq "PASS $check" api35/checks.txt
+              done
+            fi
             cp arm/Penlia-arm64-v8a.apk "delivery/Penlia-$version-arm64.apk"
             cp arm/{badging.txt,source.txt} api35/*.png api35/*.mp4 delivery/
             cp api35/checks.txt delivery/android-15.txt
