@@ -550,6 +550,12 @@ def voice_playback():
     screen('playing-voice')
 
 
+def waveform_pixels(name, y):
+    with Image.open(OUT / (name + '.png')) as image:
+        pixels = image.convert('RGB').crop((173, y - 22, 367, y + 22)).getdata()
+        return sum(1 for red, green, blue in pixels if red < 130 and blue - red > 48 and blue - green > 15)
+
+
 def voice_review():
     adb('install', '-r', str(APK))
     adb('push', str(Path(os.environ['RUNNER_TEMP']) / 'voice-touch.jar'), '/data/local/tmp/voice-touch.jar')
@@ -618,6 +624,13 @@ def voice_review():
                 screen('06-voice-message')
                 voice_playback()
         check('voice-continuous-send-and-play', continuous_voice)
+
+        def waveform():
+            quiet = waveform_pixels('03-voice-recording-quiet', editor[1])
+            loud = waveform_pixels('05-voice-return-and-wave', editor[1])
+            log(f'Recorded waveform pixels under identical conditions: quiet={quiet}, tone={loud}')
+            assert quiet > 32 and loud > quiet + 90, 'The native microphone waveform did not respond to the synthetic tone'
+        check('voice-wave-follows-microphone', waveform)
 
         def persisted():
             shell('am', 'force-stop', PKG)

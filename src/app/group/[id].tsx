@@ -306,7 +306,7 @@ export default function GroupConversation() {
               {item.recordId && <RecordLink id={item.recordId} onLongPress={openActions} />}
               {!!item.content && <MessageBody text={item.content} onLongPress={openActions} />}
               {item.media[0]?.mime === 'audio/mp4'
-                ? <VoiceBubble durationMs={item.media[0].durationMs} media={item.media[0]} onLongPress={openActions} />
+                ? <VoiceBubble key={item.id} durationMs={item.media[0].durationMs} media={item.media[0]} onLongPress={openActions} />
                 : !!item.media.length && (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, minWidth: 160 }}>
                   {item.media.map((media) => media.mime !== 'audio/mp4' && <MomentMediaTile key={media.id} item={media} context="chat" onLongPress={openActions} />)}

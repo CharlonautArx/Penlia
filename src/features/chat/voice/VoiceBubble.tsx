@@ -43,7 +43,7 @@ export function VoiceBubble({ durationMs, uri, media, load, onLongPress }: {
     busy.current = true;
     setFailure(false);
     try {
-      if (!assigned.current) {
+      if (!assigned.current || status.error) {
         setLoading(true);
         const local = uri ?? media?.demoUri ?? await load?.();
         if (!live.current || AppState.currentState !== 'active') return;
@@ -70,11 +70,12 @@ export function VoiceBubble({ durationMs, uri, media, load, onLongPress }: {
   }
 
   const clock = durationLabel(status.playing ? status.currentTime * 1000 : durationMs);
-  const action = status.playing ? '暂停语音' : failure ? '重试语音' : '播放语音';
+  const unavailable = failure || !!status.error;
+  const action = status.playing ? '暂停语音' : unavailable ? '重试语音' : '播放语音';
   return <Pressable accessibilityRole="button" accessibilityLabel={action + ' ' + durationLabel(durationMs)}
     accessibilityState={{ busy: loading }} onPress={() => void toggle()} onLongPress={onLongPress} style={local.row}>
     <Icon name={status.playing ? 'pause' : 'play'} size={18} color={ink} />
-    <Text style={[local.label, { color: ink }]}>{loading ? '正在读取…' : failure ? '点按重试' : clock}</Text>
+    <Text style={[local.label, { color: ink }]}>{loading ? '正在读取…' : unavailable ? '点按重试' : clock}</Text>
   </Pressable>;
 }
 

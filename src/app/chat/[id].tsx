@@ -438,7 +438,7 @@ function Conversation({ person, initialDraft, chromeHeight }: { person: Relation
           ? <CallHistoryLine text={message.text} video={message.callRecord.kind === 'video'} mine={message.mine} simulated={message.callRecord.simulated} />
           : 'text' in message ? <MessageBody text={message.text} onLongPress={openActions} />
           : message.kind === 'image' ? <ImageBubble item={message} onLongPress={openActions} connection={connection} online={online} onDownloaded={changed} />
-          : message.kind === 'voice' ? <VoiceBubble durationMs={message.durationMs} uri={message.uri}
+          : message.kind === 'voice' ? <VoiceBubble key={message.id} durationMs={message.durationMs} uri={message.uri}
               load={connection && message.source ? () => fetchAttachment(connection, message.source!) : undefined} onLongPress={openActions} />
           : message.kind === 'video' ? <PeerVideo item={message} onLongPress={openActions} connection={connection} /> : message.kind === 'file' ? <PeerFile item={message} connection={connection} onLongPress={openActions} /> : <LocationBubble value={message} onLongPress={openActions} />}
         <MessageMarks sharing={message.noReply} silent={message.silent} />
