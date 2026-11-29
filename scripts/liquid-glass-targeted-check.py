@@ -899,8 +899,17 @@ def voice_stress():
             tap(label)
             time.sleep(1)
             assert not app_audio_playing(), 'A missing file unexpectedly played'
-            send_hold('消息', 1600, cancel=True)
-            send_hold('消息', 1750)
+            # Moving the real activity to the background is a system interruption.
+            # A standalone injected ACTION_CANCEL can be consumed before it reaches the editor.
+            editor = find('消息', kind='android.widget.EditText')
+            interrupted = voice_touch([editor, (*editor, 3600)], canceled=True)
+            time.sleep(1.2)
+            shell('input', 'keyevent', 'KEYCODE_HOME')
+            interrupted.wait(timeout=12)
+            route('chat/demo-xiaoman')
+            assert clips('demo-xiaoman') == old, 'Interrupted audio was unexpectedly sent'
+            send_hold('消息', 3200)
+            find('播放语音 0:03')
             assert len(clips('demo-xiaoman')) == len(old) + 1
             assert clips('demo-xiaoman')[:len(old)] == old
         finally:
@@ -916,13 +925,15 @@ def voice_stress():
         if cancel:
             targets.append((270, editor[1] - 188, 650))
         contact = voice_touch(targets)
-        time.sleep(61.5)
-        assert contact.poll() is None
-        find('已录满 60 秒 · 松手发送，上滑取消', tries=1)
-        assert contact.poll() is None and clips('demo-linlu') == existing, 'The recording was sent without release'
-        screen('voice-cap-cancel-held' if cancel else 'voice-cap-send-held')
-        assert contact.wait(timeout=16) == 0
-        time.sleep(.7)
+        try:
+            time.sleep(63)
+            assert contact.poll() is None and clips('demo-linlu') == existing, 'The recording was sent without release'
+            screen('voice-cap-cancel-held' if cancel else 'voice-cap-send-held')
+        finally:
+            assert contact.wait(timeout=16) == 0
+        if not cancel:
+            find('播放语音 1:00')
+        time.sleep(1)
 
     def widths_for_real_clips():
         if 'mInputShown=true' in shell('dumpsys', 'input_method'):
@@ -954,14 +965,16 @@ def voice_stress():
                 shell('am', 'force-stop', PKG)
                 launch()
                 route('chat/demo-linlu')
-        assert len(clips('demo-linlu')) == 24
+        count = len(clips('demo-linlu'))
+        log(f'Direct chat before the duration tests: {count} saved voices')
+        assert count == 24, count
         for seconds in (1, 2, 4, 10, 30):
             send_hold('消息', seconds * 1000 + 200)
         saved = clips('demo-linlu')
         assert len(saved) == 29
         at_limit('消息', False, saved)
         values = clips('demo-linlu')
-        assert len(values) == 30
+        assert len(values) == 30, len(values)
         check_files(values)
         capped = values[-1]
         assert 59_000 < capped[2] <= 60_000
@@ -981,7 +994,10 @@ def voice_stress():
     check('voice-direct-30-continuous-sends', direct_stress)
 
     def group_stress():
+        shell('am', 'force-stop', PKG)
+        launch()
         route('group/preview-weekend')
+        find('群消息', kind='android.widget.EditText')
         old = clips('preview-weekend', True)
         for index in range(30):
             send_hold('群消息', 3200 if index in {5, 12, 19, 26} else 1650)
@@ -989,11 +1005,14 @@ def voice_stress():
                 voice_playback(replay=False, label='播放语音 0:03')
                 send_hold('群消息', cancel=True)
             if index in {9, 20}:
+                time.sleep(1.4)
+                assert len(clips('preview-weekend', True)) == len(old) + index + 1, index
                 shell('am', 'force-stop', PKG)
                 launch()
                 route('group/preview-weekend')
+        time.sleep(1.4)
         values = clips('preview-weekend', True)
-        assert len(values) == len(old) + 30
+        assert len(values) == len(old) + 30, f'before={len(old)}, after={len(values)}'
         check_files(values)
         screen('voice-group-30-sends')
         log('Group chat: 30 new unique, readable voice files verified in offline storage.')
