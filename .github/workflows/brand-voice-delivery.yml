@@ -4,29 +4,6 @@ on:
     branches: [codex/penlia-brand-voice-v31-delivery]
 permissions: {}
 jobs:
-  release:
-    if: github.repository == 'CharlonautArx/Penlia'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - name: Verify and publish the existing APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag=penlia-pelili-brand-voice-v31
-          digest=7b7e5332d8054609c85fba835b124923377ea5fd98f4287e27b6dd527d62f7b2
-          printf '%s  pelili-arm64.apk\n' "$digest" | sha256sum --check
-          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target 417df192f8a921d9f7cde06f2451a6030ab8d3c8 \
-            --draft --prerelease --latest=false --title '朋聊 · 品牌渐变与语音提示体验版' \
-            --notes 'Android ARM64，版本代码 31。六处局部品牌渐变和短录音玻璃提示。沿用上一版包名及签名。' pelili-arm64.apk
-          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets |
-            jq -e --arg digest "sha256:$digest" '(.assets|length)==1 and (.assets[0]|.name=="pelili-arm64.apk" and .size==55008805 and .state=="uploaded" and .digest==$digest)'
-          gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
   android-review:
     if: github.repository == 'CharlonautArx/Penlia'
     runs-on: ubuntu-24.04
@@ -41,7 +18,7 @@ jobs:
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
         with:
           cmdline-tools-version: '16111833'
-          packages: 'platform-tools build-tools;36.0.0'
+          packages: 'platform-tools build-tools;36.0.0 platforms;android-35'
       - name: Prepare the x86_64 emulator companion with the identical JavaScript bundle
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,6 +26,9 @@ jobs:
           set -euo pipefail
           gh run download 46280420938 -R "$GITHUB_REPOSITORY" -n penlili-x86_64 -D old
           python3 prepare-review.py
+          mkdir -p "$RUNNER_TEMP/voice-touch"
+          javac -source 8 -target 8 -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d "$RUNNER_TEMP/voice-touch" PenliaVoiceTouch.java
+          "$ANDROID_HOME/build-tools/36.0.0/d8" --output voice-touch.jar "$RUNNER_TEMP/voice-touch/PenliaVoiceTouch.class"
           tools="$ANDROID_HOME/build-tools/36.0.0"
           keytool -genkeypair -keystore "$RUNNER_TEMP/review.keystore" -storepass android -keypass android \
             -alias preview -keyalg RSA -keysize 2048 -validity 3 -dname 'CN=Emulator Test'
@@ -72,7 +52,7 @@ jobs:
           target: default
           profile: pixel_6
           disable-animations: false
-          emulator-options: -gpu swiftshader_indirect -no-window -no-skin -skin 540x1200 -memory 3072 -cores 4 -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -gpu swiftshader_indirect -no-window -no-skin -skin 540x1200 -memory 3072 -cores 4 -no-boot-anim -no-snapshot
           script: python3 android-review.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
