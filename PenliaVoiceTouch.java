@@ -36,7 +36,7 @@ public final class PenliaVoiceTouch {
         MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
         event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         try {
-            if (!Boolean.TRUE.equals(inject.invoke(input, event, 2))) {
+            if (!Boolean.TRUE.equals(inject.invoke(input, event, 1))) {
                 throw new IllegalStateException("Android rejected touch action " + action);
             }
         } finally {

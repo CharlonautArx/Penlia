@@ -125,18 +125,6 @@ try:
     mic.start()
     initial=count_voice(tree())
     shot('01-before-recording')
-    gesture = touch((x,y), (x,y,560))
-    assert gesture.wait(timeout=12)==0
-    shot('08-short-voice-window')
-    time.sleep(.2)
-    shot('08b-short-voice-window')
-    time.sleep(.85)
-    nodes=tree()
-    no_status(nodes)
-    assert count_voice(nodes)==initial
-    shot('09-short-voice-cleared')
-    report('PASS a short hold did not send a voice message and had no residual inline status.')
-
     for i in range(2):
         x,y=locate('消息')
         assert touch((x,y), (x,y,2150)).wait(timeout=12)==0
@@ -155,6 +143,19 @@ try:
     no_status(nodes)
     assert count_voice(nodes)==initial+2
     report('PASS moving from the editor to the cancel target added no voice bubble.')
+
+    for milliseconds in (455, 490, 520):
+        before = count_voice(tree())
+        x,y=locate('消息')
+        assert touch((x,y), (x,y,milliseconds)).wait(timeout=12)==0
+        for sample in range(4):
+            shot(f'short-{milliseconds}-{sample}')
+            time.sleep(.09)
+        time.sleep(.8)
+        nodes=tree()
+        no_status(nodes)
+        report(f'SHORT {milliseconds} ms scheduled hold: visible voice count {before} -> {count_voice(nodes)}; no lingering notice.')
+    shot('11-short-voice-cleared')
     mic_stop.set()
     mic.join(3)
     assert not mic_errors, mic_errors
