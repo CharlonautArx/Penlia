@@ -1,0 +1,29 @@
+name: Publish the prebuilt Pelili ARM64 preview
+on:
+  push:
+    branches: [codex/pelili-studio-apk-delivery]
+permissions: {}
+jobs:
+  release:
+    if: github.repository == 'CharlonautArx/Penlia'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify and publish the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=pelili-studio-preview-0.1.17
+          expected=31f1b3abc984064f78c348a023e3e1efae532b2f0ab306b9cb0aaa968f8ad711
+          printf '%s  pelili-arm64.apk\n' "$expected" | sha256sum --check
+          gh release upload "$tag" pelili-arm64.apk -R "$GITHUB_REPOSITORY"
+          gh api "repos/$GITHUB_REPOSITORY/releases/463528671/assets" |
+            jq -e --arg digest "sha256:$expected" '
+              length == 1 and (.[0] | .name == "pelili-arm64.apk"
+              and .size == 55004709 and .state == "uploaded" and .digest == $digest)'
+          gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
