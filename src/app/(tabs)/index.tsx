@@ -187,7 +187,7 @@ export default function ChatsScreen() {
         <Screen solid inset={false} fill refreshing={refreshing} onRefresh={() => void reload()}
           onScroll={() => { if (owner.value) closeSwipe(); }}>
           <View style={local.controls}>
-            <SearchField variant="glass" label="搜索会话" placeholder="搜索联系人或消息" value={query}
+            <SearchField variant="glass" threeColor label="搜索会话" placeholder="搜索联系人或消息" value={query}
               onFocus={closeSwipe} onChangeText={(next) => { closeSwipe(); setQuery(next); }} returnKeyType="search" />
             {!!status && <Notice action="重连" onAction={retry}>{status}</Notice>}
             {!!(friendsError || listError) && <Notice action="重试" onAction={() => void reload()}>{friendsError || listError}</Notice>}

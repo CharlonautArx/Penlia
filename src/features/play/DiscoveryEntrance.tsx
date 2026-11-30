@@ -4,11 +4,12 @@ import { useIsFocused } from 'expo-router/react-navigation';
 import { useRef, type ComponentRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { brandLocations, brandStops } from '../../components/brand-gradient';
 import { useAppearance } from '../../components/appearance';
 import { Icon } from '../../components/ui';
 import { colors, radius, space, styles, type } from '../../theme';
 
-const glassTint = ['rgba(211, 255, 217, 0.30)', 'rgba(255, 198, 133, 0.30)'] as const;
+const glassTint = brandStops(['4D', '38', '4D', '38', '4D']);
 const supportsAndroidBlur = Platform.OS === 'android' && Number(Platform.Version) >= 31;
 const supportsBlur = supportsAndroidBlur || Platform.OS === 'ios' || Platform.OS === 'web';
 
@@ -29,7 +30,7 @@ export function DiscoveryEntrance({ onPress }: { onPress: () => void }) {
           {focused && supportsBlur && <BlurView blurTarget={target} blurMethod="dimezisBlurViewSdk31Plus"
             tint={scheme === 'dark' ? 'dark' : 'default'} intensity={24} blurReductionFactor={1}
             style={StyleSheet.absoluteFill} />}
-          <LinearGradient colors={glassTint} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }}
+          <LinearGradient colors={glassTint} locations={brandLocations} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }}
             style={[StyleSheet.absoluteFill, pressed && local.pressed]} />
           <View style={local.rim} />
         </View>

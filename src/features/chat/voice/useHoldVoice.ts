@@ -61,6 +61,9 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
     }
   });
   const [error, setError] = useState('');
+  const [shortNotice, setShortNotice] = useState<number>();
+  const shortNoticeId = useRef(0);
+  const [preparingDelivery, setPreparingDelivery] = useState(false);
   const [held, setHeld] = useState(false);
   const [capped, setCapped] = useState(false);
   const [sending, setSending] = useState(false);
@@ -139,7 +142,7 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
         if (!recorded.exists || !recorded.size || recorded.size > maximumVoiceBytes || file.durationMs > maximumVoiceMs)
           throw new Error('无法读取完整录音。');
         if (file.durationMs < minimumVoiceMs) {
-          if (focused.current) setError('按住久一点，再发送语音。');
+          if (focused.current && AppState.currentState === 'active') setShortNotice(++shortNoticeId.current);
           remove(retained);
           retained = undefined;
           return;
@@ -197,8 +200,11 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
     saving.current = true;
     void finalize(attempt, accepted).then(async (file) => {
       if (!file) return;
-      if (accepted) await storeRecording(file);
-      else remove(file.uri);
+      if (accepted) {
+        setPreparingDelivery(true);
+        try { await storeRecording(file); }
+        finally { setPreparingDelivery(false); }
+      } else remove(file.uri);
     }).finally(() => { saving.current = false; });
   }
 
@@ -226,11 +232,16 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
     focused.current = true;
     setHeld(false);
     setCapped(false);
+    setShortNotice(undefined);
     setSending(sendingRef.current);
     return () => { focused.current = false; cancelRef.current(); };
   }, [key]));
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => { if (state !== 'active') cancelRef.current(); });
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') return;
+      setShortNotice(undefined);
+      cancelRef.current();
+    });
     return () => sub.remove();
   }, []);
 
@@ -242,6 +253,7 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
     const attempt: Capture = { prepared: false, requested: true };
     if (!takeVoiceMicrophone(attempt)) { resetVisual(); return; }
     active.current = attempt;
+    setShortNotice(undefined);
     const stillHeld = () => attempt.requested && active.current === attempt && focused.current && AppState.currentState === 'active';
     setError('');
     try {
@@ -369,6 +381,6 @@ export function useHoldVoice(editor: RefObject<ComponentRef<typeof TextInput> | 
     } catch { setError('暂时无法清理本机语音。'); }
   }
 
-  return { controls, gesture, capped, reload: draft.retry, loadError: draft.error, native: !!nativeVoice, morph, cancelGlow, levels, held, enabled, sending, pending: draft.value, error: error || draft.error,
+  return { controls, gesture, capped, reload: draft.retry, loadError: draft.error, native: !!nativeVoice, morph, cancelGlow, levels, held, enabled, shortNotice: screenFocused ? shortNotice : undefined, sending: sending || preparingDelivery, pending: draft.value, error: error || draft.error,
     retry: () => { if (draft.value && !draft.value.uncertain) void send(draft.value); }, discard };
 }

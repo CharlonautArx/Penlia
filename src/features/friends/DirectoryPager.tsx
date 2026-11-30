@@ -76,7 +76,7 @@ export function DirectoryPager({ children }: {
   return <>
     <View style={local.tabBar} accessibilityLabel="好友浏览方式">
       <Animated.View pointerEvents="none" style={[local.capsule, { width: columnWidth }, slider]}>
-        <GlassLayer tone="control" roundness={radius.pill} />
+        <GlassLayer tone="control" roundness={radius.pill} threeColor />
       </Animated.View>
       {labels.map((label, index) => <Pressable key={label} accessibilityRole="tab"
         accessibilityLabel={label} aria-selected={active === index} onPress={() => select(index)}

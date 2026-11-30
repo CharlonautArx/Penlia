@@ -303,7 +303,7 @@ function HomePublishBar({ onPublish }: { onPublish: () => void }) {
     </Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel="发布动态" accessibilityHint="选择普通或共创发布方式"
       onPress={onPublish} style={({ pressed }) => [local.publishSurface, surface, local.publishButton, pressed && local.pressed]}>
-      {isLiquidGlass && <DepthGlass level="strong" tone="brand" roundness={radius.pill} />}
+      {isLiquidGlass && <DepthGlass level="strong" tone="brand" roundness={radius.pill} threeColor />}
       <Icon name="create-outline" size={19} />
       <Text style={[styles.strong, local.publishLabel]}>发布动态</Text>
     </Pressable>

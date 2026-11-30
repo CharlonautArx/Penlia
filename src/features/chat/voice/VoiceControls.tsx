@@ -1,10 +1,11 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useAppearance } from '../../../components/appearance';
-import type { BackdropSource } from '../../../components/depth-glass';
+import { DepthGlass, type BackdropSource } from '../../../components/depth-glass';
 import { FocusedGlass } from '../../../components/focused-glass';
+import { colors, radius } from '../../../theme';
 import { Icon } from '../../../components/ui';
 import { cancelDiameter, cancelGap } from './model';
 
@@ -39,6 +40,28 @@ export function VoiceCancel({ morph, glow, source }: Material) {
       </Animated.View>
     </View>
     <Icon name="close-outline" size={36} color="#7B263EC9" />
+  </Animated.View>;
+}
+
+export function VoiceShortToast() {
+  const { scheme, reduced } = useAppearance();
+  const [visible, setVisible] = useState(true);
+  const opacity = useSharedValue(reduced ? 1 : 0);
+  const animated = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  useEffect(() => {
+    if (!reduced) opacity.value = withSequence(
+      withTiming(1, { duration: 90 }), withDelay(560, withTiming(0, { duration: 150 })),
+    );
+    else opacity.value = 1;
+    const timer = setTimeout(() => setVisible(false), 800);
+    return () => { clearTimeout(timer); cancelAnimation(opacity); };
+  }, [opacity, reduced]);
+  if (!visible) return null;
+  return <Animated.View pointerEvents="none" style={[local.toast, animated]}>
+    <View style={[local.toastPill, { backgroundColor: scheme === 'dark' ? '#26232EAC' : '#FFFFFFAD' }]}>
+      <DepthGlass level="medium" roundness={radius.pill} rimOnly />
+      <Text accessibilityLiveRegion="polite" style={local.toastText}>说话时间太短</Text>
+    </View>
   </Animated.View>;
 }
 
@@ -79,6 +102,9 @@ const local = StyleSheet.create({
     borderTopColor: '#FFFFFFD9', borderLeftColor: '#FFFFFF77', borderRightColor: '#CAE2FF64', borderBottomColor: '#86ADD05C' },
   cancelClip: { ...StyleSheet.absoluteFill, borderRadius: cancelDiameter / 2, overflow: 'hidden' },
   cancelGlint: { ...StyleSheet.absoluteFill },
+  toast: { position: 'absolute', bottom: '100%', left: 0, right: 0, marginBottom: 8, alignItems: 'center' },
+  toastPill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.pill },
+  toastText: { color: colors.ink, fontSize: 13, fontWeight: '500' },
   limit: { position: 'absolute', bottom: '100%', left: 0, right: 0, alignItems: 'center', marginBottom: 7 },
   limitText: { color: '#183D54', backgroundColor: '#F9FCFFED', fontSize: 12,
     borderRadius: 12, paddingHorizontal: 9, paddingVertical: 3 },

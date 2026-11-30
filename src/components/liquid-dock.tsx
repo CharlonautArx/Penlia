@@ -54,7 +54,7 @@ export function LiquidDock({ active, count, safeBottom, target }: {
       <LiquidSurface finish="dock" roundness={31} target={target} opaque={opaque} />
     </View>
     {width > 0 && <Animated.View style={[s.bubble, { transform: [{ translateX: slide }] }]}>
-      <LiquidSurface finish="bubble" roundness={19} />
+      <LiquidSurface finish="bubble" roundness={19} threeColor />
     </Animated.View>}
   </View>;
 }

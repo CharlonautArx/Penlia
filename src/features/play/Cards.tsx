@@ -11,13 +11,13 @@ import { pilot } from '../design/pilot';
 import type { Game } from './games';
 import { disclosure, type Place } from './places';
 
-export function Chips<T extends string>({ items, value, onChange, horizontal = false }: {
-  items: readonly T[]; value?: T; onChange: (value: T) => void; horizontal?: boolean;
+export function Chips<T extends string>({ items, value, onChange, horizontal = false, threeColor = false }: {
+  items: readonly T[]; value?: T; onChange: (value: T) => void; horizontal?: boolean; threeColor?: boolean;
 }) {
   const choices = items.map((item) => <Pressable key={item} accessibilityRole="button" accessibilityLabel={item}
       accessibilityState={{ selected: value === item }} onPress={() => onChange(item)}
       style={({ pressed }) => [local.chip, pressed && local.pressed]}>
-      {value === item && (isLiquidGlass ? <DepthGlass level="medium" roundness={radius.pill} tone="brand" />
+      {value === item && (isLiquidGlass ? <DepthGlass level="medium" roundness={radius.pill} tone="brand" threeColor={threeColor} />
         : <GlassLayer tone="control" roundness={radius.pill} />)}
       <Text style={[styles.muted, value === item && local.chosenText]}>{item}</Text>
     </Pressable>);

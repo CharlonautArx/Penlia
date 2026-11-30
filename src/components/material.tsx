@@ -10,10 +10,10 @@ import { useAppearance } from './appearance';
 const start = { x: 0, y: 0.2 };
 const end = { x: 1, y: 0.84 };
 
-export function GlassLayer({ tone = 'soft', roundness = radius.control }: { tone?: GlassTone; roundness?: number }) {
+export function GlassLayer({ tone = 'soft', roundness = radius.control, threeColor = false }: { tone?: GlassTone; roundness?: number; threeColor?: boolean }) {
   const { scheme } = useAppearance();
   if (isLiquidGlass && tone !== 'feature') return <LiquidSurface
-    finish={tone === 'control' ? 'control' : tone === 'chrome' ? 'sheet' : 'quiet'} roundness={roundness} />;
+    finish={tone === 'control' ? 'control' : tone === 'chrome' ? 'sheet' : 'quiet'} roundness={roundness} threeColor={threeColor} />;
   const material = glass[scheme];
   return <View pointerEvents="none" accessible={false} aria-hidden
     style={[StyleSheet.absoluteFill, local.layer, { borderRadius: roundness, backgroundColor: material.base }]}>

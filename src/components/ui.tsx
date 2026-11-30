@@ -134,8 +134,8 @@ export function Button({ label, icon, onPress, onLongPress, disabled, variant = 
   );
 }
 
-export function SearchField({ label, value, onChangeText, onFocus, onBlur, variant, ...props }: TextInputProps & {
-  label: string; variant?: 'glass' | 'neutral';
+export function SearchField({ label, value, onChangeText, onFocus, onBlur, variant, threeColor, ...props }: TextInputProps & {
+  label: string; variant?: 'glass' | 'neutral'; threeColor?: boolean;
 }) {
   const [focused, setFocused] = useState(false);
   const glazed = variant === 'glass';
@@ -144,7 +144,7 @@ export function SearchField({ label, value, onChangeText, onFocus, onBlur, varia
   const searchRadius = capsule ? radius.pill : radius.control;
   return <View style={[ui.search, capsule && ui.glassSearch,
     neutral && ui.neutralSearch]}>
-    {glazed ? (isLiquidGlass ? <LiquidSurface finish="search" roundness={radius.pill} />
+    {glazed ? (isLiquidGlass ? <LiquidSurface finish="search" roundness={radius.pill} threeColor={threeColor} />
       : <GlassLayer tone={focused ? 'soft' : 'chrome'} roundness={radius.pill} />)
       : isLiquidGlass && <DepthGlass level="medium" roundness={searchRadius} />}
     <Icon name="search-outline" size={19} color={colors.quiet} />

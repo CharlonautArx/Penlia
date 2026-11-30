@@ -4,6 +4,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { useAppearance } from './appearance';
+import { brandColors, brandLocations } from './brand-gradient';
 import { OpticalSample } from './optical-sample';
 
 export type GlassTarget = RefObject<ComponentRef<typeof BlurTargetView> | null>;
@@ -19,14 +20,18 @@ const finishes = {
   quiet: { tint: 0.02, shoulder: 0.05, shine: 0.40 },
 } as const;
 
-export function LiquidSurface({ finish, roundness, target, opaque, rimOnly }: {
-  finish: Finish; roundness: number; target?: GlassTarget; opaque?: boolean; rimOnly?: boolean;
+export function LiquidSurface({ finish, roundness, target, opaque, rimOnly, threeColor = false }: {
+  finish: Finish; roundness: number; target?: GlassTarget; opaque?: boolean; rimOnly?: boolean; threeColor?: boolean;
 }) {
   const { scheme } = useAppearance();
   const dark = scheme === 'dark';
   const sdk = Platform.OS === 'android' ? Number(Platform.Version) : 0;
   const sample = !!target && sdk >= 31 && !opaque;
   const { tint, shoulder, shine } = finishes[finish];
+  const brandOpacity = [tint * (dark ? .72 : 1), dark ? .025 : .12,
+    tint * (dark ? .58 : .88), dark ? .025 : .12, tint * (dark ? .48 : .75)];
+  const warm = threeColor ? brandColors[0] : '#FCAFCA';
+  const cool = threeColor ? brandColors[4] : '#ACDDD9';
   const radius = roundness;
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const fill = dark
@@ -49,17 +54,17 @@ export function LiquidSurface({ finish, roundness, target, opaque, rimOnly }: {
       preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
       <Defs>
         <LinearGradient id={uid + 'body'} x1="0%" y1="10%" x2="100%" y2="90%">
-          <Stop offset="0%" stopColor="#FF768D" stopOpacity={tint * (dark ? .72 : 1)} />
-          <Stop offset="47%" stopColor={reflection} stopOpacity={dark ? .025 : .12} />
-          <Stop offset="100%" stopColor="#AEFFF8" stopOpacity={tint * (dark ? .48 : .75)} />
+          {(threeColor ? brandColors : ['#FF768D', reflection, '#AEFFF8']).map((color, index) => <Stop
+            key={index} offset={(threeColor ? brandLocations : [0, .47, 1])[index]} stopColor={color}
+            stopOpacity={(threeColor ? brandOpacity : [brandOpacity[0], brandOpacity[1], brandOpacity[4]])[index]} />)}
         </LinearGradient>
         <RadialGradient id={uid + 'warm'} cx="0%" cy="0%" rx="26%" ry="82%">
-          <Stop offset="0%" stopColor="#FCAFCA" stopOpacity={shoulder * (dark ? .60 : 1)} />
-          <Stop offset="100%" stopColor="#FCAFCA" stopOpacity="0" />
+          <Stop offset="0%" stopColor={warm} stopOpacity={shoulder * (dark ? .60 : 1)} />
+          <Stop offset="100%" stopColor={warm} stopOpacity="0" />
         </RadialGradient>
         <RadialGradient id={uid + 'cool'} cx="100%" cy="100%" rx="34%" ry="79%">
-          <Stop offset="0%" stopColor="#ACDDD9" stopOpacity={shoulder * (dark ? .52 : 1)} />
-          <Stop offset="100%" stopColor="#ACDDD9" stopOpacity="0" />
+          <Stop offset="0%" stopColor={cool} stopOpacity={shoulder * (dark ? .52 : 1)} />
+          <Stop offset="100%" stopColor={cool} stopOpacity="0" />
         </RadialGradient>
         <LinearGradient id={uid + 'surface'} x1="0%" y1="0%" x2="0%" y2="100%">
           <Stop offset="0%" stopColor={reflection} stopOpacity={shine * (dark ? .25 : 1)} />

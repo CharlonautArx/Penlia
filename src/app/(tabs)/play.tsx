@@ -39,7 +39,7 @@ export default function PlayScreen() {
           </Pressable>
         </View>
       </View>
-      <Chips items={categories} value={category} onChange={setCategory} horizontal={fontScale <= 1} />
+      <Chips items={categories} threeColor value={category} onChange={setCategory} horizontal={fontScale <= 1} />
     </View>
     <View style={pilot.section}>
       <View style={[pilot.rule, local.resultsHeading]} accessibilityLiveRegion="polite">

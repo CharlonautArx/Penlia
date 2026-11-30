@@ -5,6 +5,7 @@ import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { useAppearance } from './appearance';
 import type { GlassTarget } from './liquid-surface';
+import { brandLocations, brandStops } from './brand-gradient';
 import { OpticalSample } from './optical-sample';
 
 const levels = {
@@ -26,6 +27,7 @@ type Props = {
   source?: BackdropSource;
   corners?: Corners;
   rimOnly?: boolean;
+  threeColor?: boolean;
 };
 
 export function useChatGlassBackdrop() {
@@ -33,7 +35,7 @@ export function useChatGlassBackdrop() {
 }
 
 export const DepthGlass = memo(function DepthGlass({
-  level, roundness, tone = 'clear', source, corners, rimOnly,
+  level, roundness, tone = 'clear', source, corners, rimOnly, threeColor,
 }: Props) {
   const { scheme } = useAppearance();
   const dark = scheme === 'dark';
@@ -49,6 +51,9 @@ export const DepthGlass = memo(function DepthGlass({
   const edge = dark ? '#F3DAF3' : '#69596C';
   const leading = tone === 'brand' ? dark ? '#F0A6C426' : '#FFB6CE31' : 'transparent';
   const trailing = tone === 'brand' ? dark ? '#ABEBE119' : '#AEFFF827' : 'transparent';
+  const tint = threeColor
+    ? brandStops(dark ? ['26', '08', '1F', '08', '19'] : ['31', '10', '29', '10', '27'])
+    : [leading, 'transparent', trailing] as const;
   const shape = { borderRadius: roundness, ...corners };
 
   return <View pointerEvents="none" accessible={false} aria-hidden style={[StyleSheet.absoluteFill, local.clip, shape]}>
@@ -57,7 +62,7 @@ export const DepthGlass = memo(function DepthGlass({
         blurMethod="dimezisBlurViewSdk31Plus" style={StyleSheet.absoluteFill} />
     </OpticalSample>}
     {face !== 'transparent' && <View style={[StyleSheet.absoluteFill, { backgroundColor: face }]} />}
-    {tone === 'brand' && <LinearGradient colors={[leading, 'transparent', trailing]} locations={[0, .53, 1]}
+    {tone === 'brand' && <LinearGradient colors={tint} locations={threeColor ? brandLocations : [0, .53, 1]}
       start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
     {level !== 'light' && <LinearGradient
       colors={[highlight + (dark ? '26' : 'AD'), highlight + (dark ? '06' : '18'), 'transparent']}
