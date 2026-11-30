@@ -1,0 +1,32 @@
+name: Publish Pelili ARM64 stability preview
+on:
+  push:
+    branches: [codex/pelili-stability-v30-delivery]
+permissions: {}
+jobs:
+  release:
+    if: github.repository == 'CharlonautArx/Penlia'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify and publish the existing APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=pelili-studio-preview-0.1.17-stability-v30
+          expected=ca5bddd2eb407775f489815691815f041f372ef05b995bff5ec353514e73477c
+          printf '%s  pelili-arm64.apk\n' "$expected" | sha256sum --check
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target cdd67eb4adaa68c700e924d9fc27667c34969661 \
+            --draft --prerelease --latest=false --title '朋聊 · Pelili ARM64 稳定性修复版' \
+            --notes '版本代码 30。修复 Android WebView 就绪回调、加载超时与有限恢复。使用上一版包名及签名。真机验收待完成。' \
+            pelili-arm64.apk
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets |
+            jq -e --arg digest "sha256:$expected" '
+              (.assets|length) == 1 and (.assets[0] | .name == "pelili-arm64.apk"
+              and .size == 55004709 and .state == "uploaded" and .digest == $digest)'
+          gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
