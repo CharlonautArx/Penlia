@@ -116,7 +116,8 @@ try:
     shell('wm','density','240')
     shell('cmd','uimode','night','no')
     shell('am','start','-W','-n',PACKAGE+'/.MainActivity')
-    shell('am','start','-W','-a','android.intent.action.VIEW','-d','penlia-penlili://chat/demo-azhu',PACKAGE)
+    locate('搜索会话')
+    tap('阿竹')
     x,y=locate('消息')
     mic_active, mic_stop, mic_errors = threading.Event(), threading.Event(), []
     mic_active.set()
