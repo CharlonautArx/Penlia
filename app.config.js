@@ -31,7 +31,7 @@ module.exports = ({ config: base }) => {
     scheme: penlili ? 'penlia-penlili' : liquidGlass ? 'penlia-liquid-targeted' : 'penlia-preview',
     platforms: ['android', 'ios', 'web'],
     plugins: [...plugins, './plugins/with-penlia-call-pip', ['expo-camera', { cameraPermission, microphonePermission, barcodeScannerEnabled: true }]],
-    android: { ...config.android, package: packageId, versionCode: penlili ? 34 : liquidGlass ? 28 : 23, ...(liquidGlass && { allowBackup: false }) },
+    android: { ...config.android, package: packageId, versionCode: penlili ? 35 : liquidGlass ? 28 : 23, ...(liquidGlass && { allowBackup: false }) },
     ios: { ...config.ios, bundleIdentifier: packageId },
   };
 };

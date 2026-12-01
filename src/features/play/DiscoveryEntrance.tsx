@@ -35,7 +35,10 @@ export function DiscoveryEntrance({ onPress, gathering = false }: { onPress: () 
             style={[StyleSheet.absoluteFill, pressed && local.pressed]} />
           <View style={local.rim} />
         </View>
-        <Text style={[local.title, gathering && type.title]}>{title}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}
+          style={[local.title, gathering && type.title]}>
+          {title}
+        </Text>
         <View style={local.arrow}><Icon name="chevron-forward" size={17} /></View>
       </>}
     </Pressable>
@@ -50,8 +53,8 @@ const local = StyleSheet.create({
   compact: { minHeight: 54, paddingVertical: space.xxs },
   rim: { ...StyleSheet.absoluteFill, borderRadius: radius.sheet, borderWidth: StyleSheet.hairlineWidth,
     borderColor: '#FFFFFF52', borderTopColor: '#FFFFFF8F' },
-  title: { ...type.display, color: colors.ink, flexShrink: 1, paddingRight: 50 },
-  arrow: { width: 32, height: 32, marginLeft: 'auto', alignItems: 'center', justifyContent: 'center' },
+  title: { ...type.display, color: colors.ink, flex: 1, minWidth: 0 },
+  arrow: { width: 32, height: 32, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.85 },
   shrink: { transform: [{ scale: 0.991 }] },
 });
