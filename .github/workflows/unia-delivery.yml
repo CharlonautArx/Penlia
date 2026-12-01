@@ -4,29 +4,6 @@ on:
     branches: [codex/unia-branding-arm64-delivery]
 permissions: {}
 jobs:
-  release:
-    if: github.repository == 'CharlonautArx/Penlia'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - name: Publish the verified prebuilt APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag=unia-branding-preview-v32
-          digest=a61698d6762729817f24c19a000639593655a4bead294981b6ae14b705ca65c7
-          printf '%s  unia-arm64.apk\n' "$digest" | sha256sum --check
-          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target 81ecb5d06e084269093a5415da18f9e3cdcc8d74 \
-            --draft --prerelease --latest=false --title '原聊 Unia · Android ARM64 品牌体验版' \
-            --notes '版本代码 32。原聊应用名称、新桌面图标、Ulu 默认宠物名。保留原包名和签名。' unia-arm64.apk
-          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets |
-            jq -e --arg digest "sha256:$digest" '(.assets|length)==1 and (.assets[0]|.name=="unia-arm64.apk" and .size==54922789 and .state=="uploaded" and .digest==$digest)'
-          gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
   android-review:
     if: github.repository == 'CharlonautArx/Penlia'
     runs-on: ubuntu-24.04
@@ -52,9 +29,11 @@ jobs:
           echo '7b7e5332d8054609c85fba835b124923377ea5fd98f4287e27b6dd527d62f7b2  previous-arm64.apk' | sha256sum -c
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends python3-pil
+          git init -q icon-source
+          git -C icon-source fetch -q --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" 81ecb5d06e084269093a5415da18f9e3cdcc8d74
           mkdir -p client/assets/branding
           for asset in penlia_android_icon.png penlia_new_icon_adaptive.png; do
-            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/assets/branding/$asset?ref=81ecb5d06e084269093a5415da18f9e3cdcc8d74" >"client/assets/branding/$asset"
+            git -C icon-source show "FETCH_HEAD:assets/branding/$asset" >"client/assets/branding/$asset"
           done
           /usr/bin/python3 prepare.py
           tools="$ANDROID_HOME/build-tools/36.0.0"
