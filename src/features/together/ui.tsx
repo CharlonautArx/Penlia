@@ -29,7 +29,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as UI from '../../components/ui';
 import { useAppearance } from '../../components/appearance';
-import { colors, contentWidth, styles, type } from '../../theme';
+import { colors, radius, contentWidth, styles, type } from '../../theme';
 import { useTogether } from './navigation';
 export * from '../../components/ui';
 
@@ -142,6 +142,7 @@ export function Button(props: ComponentProps<typeof UI.Button>) {
       onLongPress={props.onLongPress}
       style={({ pressed }) => [
         local.action,
+        props.capsule && { borderRadius: radius.pill },
         { backgroundColor: colors.panel, opacity: props.disabled ? 0.49 : pressed ? 0.82 : 1 },
       ]}
     >
@@ -153,7 +154,7 @@ export function Button(props: ComponentProps<typeof UI.Button>) {
           style={StyleSheet.absoluteFill}
         />
       )}
-      {isLiquidGlass && <DepthGlass level="medium" roundness={18} rimOnly />}
+      {isLiquidGlass && <DepthGlass level="medium" roundness={props.capsule ? radius.pill : 18} rimOnly />}
       {props.icon && <UI.Icon name={props.icon} size={18} />}
       <Text style={[styles.strong, { flexShrink: 1, textAlign: 'center' }]}>{props.label}</Text>
     </Pressable>
@@ -247,7 +248,7 @@ export function Invitation({
   children,
 }: {
   title: string;
-  detail: string;
+  detail?: string;
   cover?: string;
   children?: ReactNode;
 }) {
@@ -268,7 +269,7 @@ export function Invitation({
       />
       {isLiquidGlass && <DepthGlass level="medium" roundness={24} rimOnly />}
       <View style={local.caption}>
-        <Text style={local.meta}>{detail}</Text>
+        {!!detail && <Text style={local.meta}>{detail}</Text>}
         <Text accessibilityRole="header" style={local.title}>
           {title}
         </Text>

@@ -225,10 +225,10 @@ test('P1 HTTP integration on isolated PostgreSQL', async (t) => {
   });
 
   let finished;
-  await t.test('12: anonymous intent seals once, all/free formation, withdrawal and completion', async () => {
+  await t.test('12: anonymous ballots, locked time, notifications, attendance and completion', async () => {
     const options = [
-      { startsAt: new Date(Date.now() + 72e5).toISOString(), place: '河边剧场' },
-      { startsAt: new Date(Date.now() + 108e5).toISOString(), place: '河边剧场' },
+      { startsAt: new Date(Date.now() + 72e5).toISOString() },
+      { startsAt: new Date(Date.now() + 108e5).toISOString() },
     ];
     async function create(mode, invitees, minimum = 2) {
       const body = {
@@ -236,6 +236,7 @@ test('P1 HTTP integration on isolated PostgreSQL', async (t) => {
         mode,
         category: 'film',
         title: '周末看电影',
+        meetingNote: '河边剧场',
         memberIds: invitees.map(userId),
         minimum,
         options,
@@ -246,21 +247,53 @@ test('P1 HTTP integration on isolated PostgreSQL', async (t) => {
     }
     const address = await create('open', [b, c, d]);
     const initial = ok(await p1(a, address));
-    const option = initial.options[0].id;
-    assert.equal(initial.gathering.directProposal, false);
+    const [first, second] = initial.options;
+    const option = second.id;
+    const ballot = (who, where, choices) => post(who, where + '/intention', { choices });
+    const organize = (who, where, action, values = {}) => post(who, where + '/organize', { action, ...values });
+    const firstIsAvailable = { optionId: first.id, available: true };
+    const secondIsUnavailable = { optionId: second.id, available: false };
     assert.equal((await p1(outside, address)).status, 404);
-    assert.equal((await post(b, address + '/organize', { action: 'seal' })).status, 404);
-    for (const who of [b, c, d])
-      ok(await post(who, address + '/intention', { intention: 'interested', optionIds: [option] }));
-    const before = ok(await p1(a, address));
-    assert.deepEqual(before.gathering.votes, []);
-    assert.equal(before.suggestion, undefined);
-    assert.deepEqual(before.attendees, []);
-    ok(await post(a, address + '/organize', { action: 'seal' }));
-    assert.equal(ok(await p1(a, address)).suggestion, option);
-    assert.equal(ok(await p1(b, address)).suggestion, undefined);
-    assert.equal((await post(b, address + '/intention', { intention: 'unavailable' })).status, 409);
-    ok(await post(a, address + '/organize', { action: 'choose', optionId: option }));
+    assert.equal((await ballot(outside, address, [])).status, 404);
+    assert.equal((await organize(b, address, 'seal')).status, 404);
+    assert.equal((await organize(a, address, 'choose', { optionId: option })).status, 409);
+    assert.equal((await ballot(c, address, [{ optionId: randomUUID(), available: true }])).status, 400);
+    assert.equal((await ballot(c, address, [firstIsAvailable, { ...firstIsAvailable, available: false }])).status, 400);
+    const duplicates = await Promise.all([
+      ballot(b, address, [firstIsAvailable, secondIsUnavailable]),
+      ballot(b, address, [firstIsAvailable, secondIsUnavailable]),
+    ]);
+    assert.deepEqual(duplicates.map((result) => result.status).sort(), [200, 409]);
+    ok(await ballot(c, address, [firstIsAvailable]));
+    ok(await ballot(d, address, []));
+    assert.equal((await ballot(d, address, [firstIsAvailable])).status, 409);
+    const totals = (detail) => detail.options.map(({ availableCount, unavailableCount }) => [availableCount, unavailableCount]);
+    for (const who of [a, b, c, d]) {
+      const before = ok(await p1(who, address));
+      assert.deepEqual(totals(before), [[2, 0], [0, 1]]);
+      assert.equal(before.gathering.ballotSubmitted, who !== a);
+      assert.doesNotMatch(JSON.stringify(before), /"votes"|"unavailableVotes"|"intention"|"optionIds"/);
+      assert.deepEqual(before.attendees, []);
+    }
+    ok(await organize(a, address, 'seal'));
+    assert.equal((await ballot(a, address, [])).status, 409);
+    assert.equal((await organize(b, address, 'choose', { optionId: option })).status, 404);
+    ok(await organize(a, address, 'choose', { optionId: option }));
+    assert.equal((await organize(a, address, 'choose', { optionId: first.id })).status, 409);
+    assert.equal((await organize(a, address, 'reschedule', { options })).status, 409);
+    for (const who of [a, b, c, d]) {
+      const detail = ok(await p1(who, address));
+      assert.deepEqual(totals(detail), [[2, 0], [0, 1]]);
+      assert.equal(detail.gathering.choiceId, option);
+      assert.equal(detail.gathering.finalized, true);
+      const event = ok(await p1(who, '/events')).events.find((event) =>
+        event.kind === 'gathering_finalized' && event.subjectId === initial.gathering.id);
+      assert.equal(event.payload.startsAt, second.startsAt);
+      assert.equal(event.payload.place, '河边剧场');
+    }
+    const chat = ok(await p1(b, '/gathering-chat/' + userId(a))).invitations.find((item) => item.gatheringId === initial.gathering.id);
+    assert.equal(chat.startsAt, second.startsAt);
+    assert.equal(chat.place, '河边剧场');
     assert.deepEqual(ok(await p1(c, address)).attendees, []);
     ok(await post(b, address + '/confirm', { attend: true }));
     assert.deepEqual(
@@ -275,36 +308,24 @@ test('P1 HTTP integration on isolated PostgreSQL', async (t) => {
     const all = await create('all', [b, c]);
     const row = ok(await p1(a, all));
     const allOption = row.options[0].id;
-    assert.equal(row.gathering.directProposal, true);
-    assert.equal((await post(a, all + '/organize', { action: 'seal' })).status, 409);
-    assert.equal(
-      (await post(b, all + '/intention', { intention: 'interested', optionIds: [allOption] })).status,
-      409,
-    );
-    assert.equal((await post(c, all + '/intention', { intention: 'unavailable' })).status, 409);
-    ok(await post(a, all + '/organize', { action: 'choose', optionId: allOption }));
-    assert.equal(ok(await p1(a, all)).suggestion, undefined);
+    ok(await ballot(b, all, [{ optionId: allOption, available: false }]));
+    ok(await organize(a, all, 'seal'));
+    ok(await organize(a, all, 'choose', { optionId: allOption }));
     ok(await post(b, all + '/confirm', { attend: true }));
     assert.equal(ok(await p1(a, all)).gathering.state, 'confirming');
     assert.deepEqual(ok(await p1(a, all)).attendees, []);
     ok(await post(c, all + '/confirm', { attend: true }));
     assert.equal(ok(await p1(a, all)).gathering.state, 'formed');
-    ok(await post(a, all + '/organize', { action: 'reschedule', options }));
-    assert.equal(ok(await p1(a, all)).gathering.state, 'interest');
     ok(await post(a, all + '/organize', { action: 'cancel' }));
     assert.equal(ok(await p1(c, all)).gathering.state, 'cancelled');
     const pair = await create('open', [c]);
     const pairDetail = ok(await p1(a, pair));
-    assert.equal(pairDetail.gathering.directProposal, true);
-    ok(await post(a, pair + '/organize', { action: 'choose', optionId: pairDetail.options[0].id }));
+    ok(await ballot(c, pair, [{ optionId: pairDetail.options[0].id, available: true }]));
+    assert.deepEqual(totals(ok(await p1(a, pair))), [[1, 0], [0, 0]]);
+    ok(await organize(a, pair, 'seal'));
+    ok(await organize(a, pair, 'choose', { optionId: pairDetail.options[0].id }));
     ok(await post(c, pair + '/confirm', { attend: true }));
     assert.equal(ok(await p1(a, pair)).gathering.state, 'formed');
-    const sparse = await create('open', [b, c, d]);
-    const sparseOption = ok(await p1(a, sparse)).options[0].id;
-    for (const who of [b, c])
-      ok(await post(who, sparse + '/intention', { intention: 'interested', optionIds: [sparseOption] }));
-    ok(await post(a, sparse + '/organize', { action: 'seal' }));
-    assert.equal(ok(await p1(a, sparse)).suggestion, undefined);
     assert.equal((await post(a, address + '/organize', { action: 'complete' })).status, 409);
     await admin.query("UPDATE p1_gathering_options SET starts_at=now()-interval '1 hour' WHERE id=$1", [
       option,

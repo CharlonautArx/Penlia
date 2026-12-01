@@ -10,6 +10,7 @@ import { DataEmpty, daysText, formTime, localDay, moveDays } from '../../feature
 import { useFriends } from '../../services/friends';
 import { useSession } from '../../services/session';
 import { colors, radius, space, styles, type } from '../../theme';
+import { formatGatheringTime } from '../../features/social/gathering-time';
 import { CalendarCell, TimelineNode } from '../../features/life/Editorial';
 
 const modes = { day: '日', week: '周', month: '月' };
@@ -52,16 +53,25 @@ function calendarBounds(date: Date, mode: Mode) {
 }
 
 export default function Calendar() {
+  const params = useLocalSearchParams<{ sharing?: string }>();
+  return <SharedCalendar openSharing={params.sharing === '1'} />;
+}
+
+export function SharedCalendar({ openSharing = false, gatheringId, candidates = [] }: {
+  openSharing?: boolean;
+  gatheringId?: string;
+  candidates?: { id: string; startsAt: string; endsAt?: string }[];
+}) {
   const { session } = useSession();
   const [mode, setMode] = useState<Mode>('week');
-  const [date, setDate] = useState(new Date());
+  const [date, setDate] = useState(() => candidates[0] ? new Date(candidates[0].startsAt) : new Date());
   const [showFree, setShowFree] = useState(false);
   const [editing, setEditing] = useState<Entry | 'new'>();
-  const params = useLocalSearchParams<{ sharing?: string }>();
-  const [sharing, setSharing] = useState(params.sharing === '1');
+  const [sharing, setSharing] = useState(openSharing);
   const { from, until, days } = calendarBounds(date, mode);
-  const path =
-    '/p2/calendar?' + new URLSearchParams({ from: from.toISOString(), until: until.toISOString() });
+  const path = '/p2/calendar?' + new URLSearchParams({
+    from: from.toISOString(), until: until.toISOString(), ...(gatheringId && { gathering: gatheringId }),
+  });
   const { data, error, busy, load } = useRecord<Data>(path);
   const anyone = data?.calendars ?? [];
   const user = session?.user.id;
@@ -76,10 +86,20 @@ export default function Calendar() {
   const week = calendarBounds(date, 'week').days;
   const countFor = (day: Date) => entries.filter((entry) => new Date(entry.startsAt) < moveDays(day, 1) && new Date(entry.endsAt) > day).length;
   const selectDay = (day: Date) => { setDate(day); setMode('day'); };
-  const describes = (line: Entry) => formatTime(line.startsAt) + ' 至 ' + formatTime(line.endsAt);
-  return (
-    <Screen title="生活日程" back={back} refreshing={busy} onRefresh={() => void load()}
-      actions={<IconButton label="共享设置" icon="people-outline" onPress={() => setSharing(true)} />}>
+  const format = gatheringId ? formatGatheringTime : formatTime;
+  const body = (
+    <>
+      {gatheringId && <>
+        <Section title="共享日历" />
+        <Text style={styles.muted}>仅显示你有权查看的日程。没有显示日程的时段仍是未知。</Text>
+        <View style={[styles.row, { flexWrap: 'wrap' }]}>
+          {candidates.map((option) => <Button key={option.id}
+            label={format(option.startsAt)}
+            variant={localDay(new Date(option.startsAt)) === localDay(date) ? 'gradient' : 'soft'}
+            onPress={() => selectDay(new Date(option.startsAt))}
+          />)}
+        </View>
+      </>}
       <Segments<Mode> label="日程视图" options={[
         { id: 'day', label: '日' }, { id: 'week', label: '周' }, { id: 'month', label: '月' },
       ]} value={mode} onChange={setMode} />
@@ -124,14 +144,14 @@ export default function Calendar() {
           </View>)}
         </View>
       </View>}
-      <Button label="添加日程" variant="gradient" icon="add" onPress={() => setEditing('new')} />
+      {!gatheringId && <Button label="添加日程" variant="gradient" icon="add" onPress={() => setEditing('new')} />}
       {!!error && (
         <Notice action="重试" onAction={() => void load()}>
           {error}
         </Notice>
       )}
       {data?.truncated && <Notice>记录较多，请切换到日视图查看。</Notice>}
-      {mode === 'day' && anyone.length > 1 && !data?.truncated && (
+      {!gatheringId && mode === 'day' && anyone.length > 1 && !data?.truncated && (
         <>
           <Button
             label={showFree ? '收起空闲参考' : '查看当天空闲参考'}
@@ -182,10 +202,10 @@ export default function Calendar() {
                     detail={
                       (line.ownerId === user ? '我' : (anyone[i]?.name ?? '好友')) +
                       ' · ' +
-                      describes(line) +
+                      (format(line.startsAt) + ' 至 ' + format(line.endsAt)) +
                       (line.details ? '\n' + line.details : '')
                     }
-                    onPress={line.ownerId === user ? () => setEditing(line) : undefined}
+                    onPress={!gatheringId && line.ownerId === user ? () => setEditing(line) : undefined}
                   />
                   </TimelineNode>
                 );
@@ -211,6 +231,12 @@ export default function Calendar() {
           }}
         />
       )}
+    </>
+  );
+  return gatheringId ? body : (
+    <Screen title="生活日程" back={back} refreshing={busy} onRefresh={() => void load()}
+      actions={<IconButton label="共享设置" icon="people-outline" onPress={() => setSharing(true)} />}>
+      {body}
     </Screen>
   );
 }

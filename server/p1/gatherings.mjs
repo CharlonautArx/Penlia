@@ -4,7 +4,7 @@ import { activeMember } from './collection-access.mjs';
 import { isResting, preferences } from '../p0/access.mjs';
 import { decodeJpeg } from '../p0/profile-cover.mjs';
 import { pool } from '../db.mjs';
-import { blocked, idsOf, lockUsers } from '../p0/access.mjs';
+import { blocked, lockUsers } from '../p0/access.mjs';
 import {
   assertAllowed,
   canParticipate,
@@ -24,14 +24,14 @@ const currentState = `CASE WHEN g.state IN ('confirming','formed') THEN
     AND ${canParticipate('g.owner_id', 'c.user_id')}),0)>=g.minimum THEN 'formed' ELSE 'confirming' END
   ELSE g.state END`;
 const viewFields = `g.id,g.owner_id AS "ownerId",g.category,g.title,g.mode,g.minimum,${currentState} AS state,
-  g.capacity,g.invitation,g.choice_id AS "choiceId",g.ballot_closed AS "ballotClosed",
+  g.capacity,g.invitation,g.choice_id AS "choiceId",g.ballot_closed AS "ballotClosed",g.finalized_at IS NOT NULL AS finalized,
   ((SELECT count(*) FROM p1_gathering_members roster WHERE roster.gathering_id=g.id AND roster.user_id<>g.owner_id)<3) AS "directProposal"`;
 
 async function gathering(db, id, user, lock = false) {
   const {
     rows: [row],
   } = await db.query(
-    `SELECT ${viewFields},g.suggestion_id AS suggestion,g.revision,g.description,g.agreed_choice AS "agreedChoice",g.allow_companion AS "allowCompanion",g.decision,g.choices,m.answer,m.private_note AS "privateNote",
+    `SELECT ${viewFields},g.revision,g.description,g.agreed_choice AS "agreedChoice",g.allow_companion AS "allowCompanion",g.decision,g.choices,m.answer,m.private_note AS "privateNote",
     m.discussion,m.reminder_minutes AS "reminderMinutes",m.preparation,m.waiting_at AS "waitingAt",m.offered,m.companion,
     (SELECT c.id FROM p1_collections c WHERE c.gathering_id=g.id AND ${activeMember('c', 'm.user_id')} LIMIT 1) AS "journalId",
     (SELECT json_build_object('id',i.id,'title',i.title,'location',i.location,'latitude',i.latitude,'longitude',i.longitude) FROM p2_items i
@@ -39,7 +39,7 @@ async function gathering(db, id, user, lock = false) {
     (SELECT json_build_object('id',s.id,'title',s.title) FROM p2_spaces s WHERE s.id=g.checklist_id AND s.kind='list' AND ${member('s', 'm.user_id')}) AS checklist,
     g.meeting_note AS "meetingNote",
     CASE WHEN m.can_view_cover THEN replace(encode(g.cover,'base64'),chr(10),'') END AS cover,
-    EXISTS(SELECT 1 FROM p2_calendar_events e WHERE e.owner_id=m.user_id AND e.gathering_id=g.id) AS "inCalendar",m.intention,m.votes,m.confirmed
+    EXISTS(SELECT 1 FROM p2_calendar_events e WHERE e.owner_id=m.user_id AND e.gathering_id=g.id) AS "inCalendar",(m.intention IS NOT NULL) AS "ballotSubmitted",m.confirmed
     FROM p1_gatherings g JOIN p1_gathering_members m ON m.gathering_id=g.id
     WHERE g.id=$1 AND m.user_id=$2 AND ${visible} ${lock ? 'FOR UPDATE OF g' : ''}`,
     [id, user],
@@ -54,28 +54,49 @@ const optionList = (db, id) =>
     [id],
   );
 
+const tally = (db, id) =>
+  db.query(
+    `SELECT o.id,o.starts_at AS "startsAt",o.ends_at AS "endsAt",o.place,
+      coalesce((g.ballot_totals->o.id::text->>'availableCount')::int,
+        count(*) FILTER (WHERE o.id=ANY(m.votes))::int) AS "availableCount",
+      coalesce((g.ballot_totals->o.id::text->>'unavailableCount')::int,
+        count(*) FILTER (WHERE o.id=ANY(m.unavailable_votes))::int) AS "unavailableCount"
+    FROM p1_gathering_options o JOIN p1_gatherings g ON g.id=o.gathering_id
+    LEFT JOIN p1_gathering_members m ON m.gathering_id=g.id
+    WHERE g.id=$1 GROUP BY o.id,g.id ORDER BY o.starts_at,o.id`,
+    [id],
+  );
+
 async function addOptions(db, id, input) {
   if (!Array.isArray(input) || input.length < 1 || input.length > 8)
-    throw invalid('请选择 1 至 8 个候选时间与地点。');
-  const times = [],
-    places = [],
-    ends = [];
+    throw invalid('请选择 1 至 8 个候选时间。');
+  const times = [], ends = [];
   for (const item of input) {
     if (!item || typeof item !== 'object') throw invalid();
     const at = timeOf(item.startsAt);
     if (+at <= Date.now()) throw invalid('候选时间需在未来。');
     times.push(at);
-    places.push(cleanText(item.place ?? '', 120));
     const end = item.endsAt == null ? null : timeOf(item.endsAt);
     if (end && end <= at) throw invalid('结束时间须晚于开始时间。');
     ends.push(end);
   }
-  if (new Set(times.map((time, i) => time.toISOString() + '|' + places[i])).size !== times.length)
+  if (new Set(times.map((time) => +time)).size !== times.length)
     throw invalid('候选项重复。');
   await db.query(
     `INSERT INTO p1_gathering_options(gathering_id,starts_at,place,ends_at)
-    SELECT $1,at,place,ending FROM unnest($2::timestamptz[],$3::text[],$4::timestamptz[]) AS t(at,place,ending)`,
-    [id, times, places, ends],
+    SELECT $1,at,'',ending FROM unnest($2::timestamptz[],$3::timestamptz[]) AS t(at,ending)`,
+    [id, times, ends],
+  );
+}
+
+function notifyFinalTime(db, id, recipients) {
+  return db.query(
+    `INSERT INTO p1_events(user_id,kind,subject_id,payload)
+    SELECT target,'gathering_finalized',g.id,jsonb_build_object(
+      'title',g.title,'startsAt',o.starts_at,'place',coalesce(nullif(g.meeting_note,''),o.place))
+    FROM p1_gatherings g JOIN p1_gathering_options o ON o.id=g.choice_id
+    CROSS JOIN unnest($2::uuid[]) AS recipients(target) WHERE g.id=$1`,
+    [id, recipients],
   );
 }
 
@@ -90,8 +111,8 @@ export async function listGatherings(user) {
 }
 
 export async function getGathering(user, id) {
-  const { suggestion, ...row } = await gathering(pool, id, user);
-  const { rows: options } = await optionList(pool, id);
+  const row = await gathering(pool, id, user);
+  const { rows: options } = await tally(pool, id);
   const attendees = ['formed', 'completed'].includes(row.state)
     ? (
         await pool.query(
@@ -112,11 +133,11 @@ export async function getGathering(user, id) {
         ).rows
       : undefined;
   const { rows: updates } = await pool.query(
-    `SELECT e.id,e.kind,e.created_at AS "createdAt" FROM p1_events e
+    `SELECT e.id,e.kind,e.created_at AS "createdAt",e.payload FROM p1_events e
      JOIN p1_gathering_members m ON m.user_id=e.user_id AND m.gathering_id=e.subject_id
      JOIN p1_gatherings g ON g.id=m.gathering_id
      WHERE e.user_id=$1 AND e.subject_id=$2 AND ${visible}
-       AND e.kind IN ('gathering_invited','gathering_updated')
+       AND e.kind IN ('gathering_invited','gathering_updated','gathering_finalized')
      ORDER BY e.created_at DESC,e.id DESC LIMIT 12`,
     [user, id],
   );
@@ -126,7 +147,6 @@ export async function getGathering(user, id) {
     gathering: row,
     options,
     attendees,
-    ...(!row.directProposal && row.ownerId === user && suggestion ? { suggestion } : {}),
   };
 }
 
@@ -222,39 +242,28 @@ export async function createGathering(user, body) {
 export async function updateIntention(user, id, body) {
   return inTransaction(pool, async (db) => {
     const value = await gathering(db, id, user, true);
-    if (value.directProposal) throw conflict('这次约局采用直接提议时间。');
-    if (value.state !== 'interest' || value.ballotClosed) throw conflict('本轮匿名意向已结束。');
-    const intention = choose(body.intention, ['interested', 'undecided', 'unavailable']);
-    const votes = intention === 'unavailable' ? [] : idsOf(body.optionIds ?? [], 8);
+    if (value.state !== 'interest' || value.ballotClosed) throw conflict('本轮投票已结束。');
+    if (value.ballotSubmitted) throw conflict('本轮意向已提交。');
+    if (!Array.isArray(body.choices) || body.choices.length > 8) throw invalid('投票选项无效。');
     const { rows: options } = await optionList(db, id);
-    if (votes.some((vote) => !options.some((option) => option.id === vote))) throw invalid('候选时间无效。');
-    await db.query(
-      'UPDATE p1_gathering_members SET intention=$3,votes=$4 WHERE gathering_id=$1 AND user_id=$2',
-      [id, user, intention, votes],
+    if (!options.length) throw conflict('候选时间尚未公布。');
+    const seen = new Set();
+    const available = [], unavailable = [];
+    for (const entry of body.choices) {
+      if (!entry || typeof entry.available !== 'boolean') throw invalid('投票选项无效。');
+      const optionId = readId(entry.optionId).toLowerCase();
+      if (seen.has(optionId) || !options.some((option) => option.id === optionId)) throw invalid('候选时间无效或重复。');
+      seen.add(optionId);
+      (entry.available ? available : unavailable).push(optionId);
+    }
+    const result = await db.query(
+      `UPDATE p1_gathering_members SET intention='undecided',votes=$3,unavailable_votes=$4
+      WHERE gathering_id=$1 AND user_id=$2 AND intention IS NULL`,
+      [id, user, available, unavailable],
     );
+    if (!result.rowCount) throw conflict('本轮意向已提交。');
     return {};
   });
-}
-
-async function lockBallot(db, id, owner, mode) {
-  // Compute the only releasable result after votes have been sealed. The owner is deliberately excluded.
-  const {
-    rows: [winner],
-  } = await db.query(
-    `WITH invited AS (
-    SELECT m.user_id,m.votes FROM p1_gathering_members m WHERE gathering_id=$1 AND user_id<>$2
-      AND NOT ${blocked('$2::uuid', 'm.user_id')}
-  ) SELECT o.id FROM p1_gathering_options o LEFT JOIN invited m ON o.id=ANY(m.votes)
-    WHERE o.gathering_id=$1 AND o.starts_at>now() GROUP BY o.id,o.starts_at
-    HAVING count(m.user_id)>=3 AND ($3<>'all' OR count(m.user_id)=(SELECT count(*) FROM invited))
-    ORDER BY count(m.user_id) DESC,o.starts_at,o.id LIMIT 1`,
-    [id, owner, mode],
-  );
-  await db.query('UPDATE p1_gatherings SET ballot_closed=true,suggestion_id=$2 WHERE id=$1', [
-    id,
-    winner?.id ?? null,
-  ]);
-  return winner?.id;
 }
 
 async function refreshFormation(db, id, value) {
@@ -434,13 +443,19 @@ export async function organizeGathering(user, id, body) {
       await db.query('UPDATE p1_gatherings SET ballot_closed=false,suggestion_id=NULL WHERE id=$1', [id]);
     }
     if (action === 'seal') {
-      if (row.directProposal) throw conflict('这次约局采用直接提议时间。');
       if (row.state !== 'interest') throw conflict();
-      if (!row.ballotClosed) await lockBallot(db, id, user, row.mode);
+      if (!row.ballotClosed) {
+        const { rows: options } = await tally(db, id);
+        if (!options.length) throw conflict('请先添加候选时间。');
+        const totals = Object.fromEntries(options.map(({ id, availableCount, unavailableCount }) =>
+          [id, { availableCount, unavailableCount }],
+        ));
+        await db.query('UPDATE p1_gatherings SET ballot_closed=true,ballot_totals=$2 WHERE id=$1', [id, totals]);
+      }
       return {};
     }
     if (action === 'choose') {
-      if (row.state !== 'interest') throw conflict();
+      if (row.state !== 'interest' || !row.ballotClosed) throw conflict('请先结束投票。');
       const option = readId(body.optionId);
       if (
         !(
@@ -451,7 +466,6 @@ export async function organizeGathering(user, id, body) {
         ).rowCount
       )
         throw missing();
-      if (!row.directProposal && !row.ballotClosed) await lockBallot(db, id, user, row.mode);
       if (row.decision && !row.directProposal) {
         await db.query(
           `UPDATE p1_gatherings SET agreed_choice=(SELECT m.answer FROM p1_gathering_members m
@@ -460,23 +474,23 @@ export async function organizeGathering(user, id, body) {
           [id, user],
         );
       }
-      await db.query("UPDATE p1_gatherings SET choice_id=$2,state='confirming' WHERE id=$1", [id, option]);
+      await db.query("UPDATE p1_gatherings SET choice_id=$2,state='confirming',finalized_at=now() WHERE id=$1", [id, option]);
       await db.query('UPDATE p1_gathering_members SET confirmed=(user_id=$2) WHERE gathering_id=$1', [
         id,
         user,
       ]);
     }
     if (action === 'reschedule') {
-      // A sealed anonymous ballot may be repeated only after a choice was presented. This avoids iterative probing.
+      if (row.finalized) throw conflict('最终时间已锁定。');
       if (!['confirming', 'formed'].includes(row.state)) throw conflict('请先选择并公布本轮候选时间。');
       await db.query('DELETE FROM p1_gathering_options WHERE gathering_id=$1', [id]);
       await addOptions(db, id, body.options);
       await db.query(
-        "UPDATE p1_gatherings SET choice_id=NULL,suggestion_id=NULL,agreed_choice=NULL,ballot_closed=false,state='interest' WHERE id=$1",
+        "UPDATE p1_gatherings SET choice_id=NULL,suggestion_id=NULL,agreed_choice=NULL,ballot_closed=false,ballot_totals=NULL,state='interest' WHERE id=$1",
         [id],
       );
       await db.query(
-        "UPDATE p1_gathering_members SET confirmed=false,intention=NULL,answer=NULL,reminder_minutes=NULL,offered=false,waiting_at=NULL,companion=false,votes='{}' WHERE gathering_id=$1",
+        "UPDATE p1_gathering_members SET confirmed=false,intention=NULL,answer=NULL,reminder_minutes=NULL,offered=false,waiting_at=NULL,companion=false,votes='{}',unavailable_votes='{}' WHERE gathering_id=$1",
         [id],
       );
     }
@@ -497,9 +511,13 @@ export async function organizeGathering(user, id, body) {
     }
     const { rows: members } = await db.query(
       `SELECT user_id FROM p1_gathering_members m JOIN p1_gatherings g ON g.id=m.gathering_id
-      WHERE gathering_id=$1 AND m.user_id<>$2 AND ${visible} AND ($3<>'complete' OR m.confirmed)`,
+      WHERE gathering_id=$1 AND (m.user_id<>$2 OR $3='choose') AND ${visible} AND ($3<>'complete' OR m.confirmed)`,
       [id, user, action],
     );
+    if (action === 'choose') {
+      await notifyFinalTime(db, id, members.map((m) => m.user_id));
+      return {};
+    }
     await notify(
       db,
       members.map((m) => m.user_id),
@@ -579,6 +597,8 @@ export async function manageRoster(user, id, body) {
         'gathering_invited',
         id,
       );
+      if (additions.rowCount && row.finalized)
+        await notifyFinalTime(db, id, additions.rows.map((member) => member.user_id));
     } else if (body.action === 'remove') {
       const member = readId(body.userId);
       if (member === user) throw invalid();

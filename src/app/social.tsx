@@ -5,7 +5,7 @@ import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { Button, Empty, ListRow, Notice, Screen, Section, Sheet } from '../features/together/ui';
+import { Button, Empty, Icon, ListRow, Notice, Screen, Section, SettingGroup, Sheet } from '../features/together/ui';
 import {
   back,
   categories,
@@ -16,6 +16,9 @@ import {
   useRecord,
   type Category,
 } from '../features/social/ui';
+import { formatGatheringTime } from '../features/social/gathering-time';
+import { isUiDemo } from '../demo/mode';
+import { useSession } from '../services/session';
 import { styles } from '../theme';
 
 type Wish = {
@@ -39,7 +42,7 @@ type Match = {
   place: string;
   category: Category;
 };
-type Event = { id: string; kind: string; subjectId: string; groupId?: string | null; readAt: string | null };
+type Event = { id: string; kind: string; subjectId: string; groupId?: string | null; readAt: string | null; payload?: { title: string; startsAt: string; place: string } };
 const scopes: Record<Scope, string> = {
   private: '仅自己',
   friends: '全部好友',
@@ -57,6 +60,7 @@ const eventLabels: Record<string, string> = {
   wish_match: '有新共振，看看现在还想做什么',
   gathering_invited: '收到约局邀请',
   gathering_updated: '约局有更新',
+  gathering_finalized: '约局时间已确定',
   collection_invited: '收到共同记录邀请',
   group_call: '收到群视频邀请',
   p2_calendar_invited:'收到日程共享邀请',
@@ -68,7 +72,7 @@ const eventLabels: Record<string, string> = {
   p3_relay_invited:'收到瞬间接力邀请',
   p3_world_invited:'收到共同世界邀请',
 };
-type Gathering = { id: string; title: string; mode: 'all' | 'open'; state: string; directProposal:boolean };
+type Gathering = { id: string; title: string; mode: 'all' | 'open'; state: string; startsAt?: string; ballotClosed?: boolean; finalized?: boolean; confirmed?: boolean; ownerId?: string };
 type Collection = {
   id: string;
   title: string;
@@ -77,7 +81,7 @@ type Collection = {
   state: string;
 };
 const states: Record<string, string> = {
-  interest: '匿名意向',
+  interest: '匿名投票',
   confirming: '自愿确认',
   formed: '已成局',
   completed: '已完成',
@@ -280,7 +284,8 @@ function WishEditor({
 
 function Gatherings() {
   const router = useTogetherRouter();
-  const { data, error } = useRecord<{ gatherings: Gathering[] }>('/p1/gatherings');
+  const { session } = useSession();
+  const { data, error } = useRecord<{ gatherings: Gathering[] }>('/p1/gatherings', 4000);
   return (
     <>
       {!!error && <Notice>{error}</Notice>}
@@ -290,6 +295,13 @@ function Gatherings() {
         variant="gradient"
         onPress={() => router.push('/gathering/new')}
       />
+      <SettingGroup>
+        <ListRow title="心愿共振" left={<Icon name="heart-outline" />}
+          onPress={() => router.push({ pathname: '/social', params: { section: 'wishes' } })} />
+        <ListRow title="邀请与消息" left={<Icon name="mail-outline" />} separator={false}
+          onPress={() => router.push({ pathname: '/social', params: { section: 'events' } })} />
+      </SettingGroup>
+      {isUiDemo && <Text style={styles.muted}>本机体验 · 投票和通知仅在此设备更新</Text>}
       {!data?.gatherings.length && (
         <Empty icon="calendar-outline">一起吃饭、出游或打球，从几个候选时间开始。</Empty>
       )}
@@ -297,7 +309,13 @@ function Gatherings() {
         <ListRow
           key={item.id}
           title={item.title}
-          detail={(item.mode === 'all' ? '全员局' : '自由局') + ' · ' + (item.state==='interest'&&item.directProposal?'直接提议时间':states[item.state])}
+          detail={[
+            item.state === 'interest' && item.ballotClosed ? '投票已结束'
+              : item.state === 'confirming' && !item.confirmed && item.ownerId !== session?.user.id ? '待我确认'
+              : item.state === 'confirming' && item.finalized ? '已确定时间' : states[item.state],
+            item.startsAt && formatGatheringTime(item.startsAt),
+            item.mode === 'all' ? '全员局' : '自由局',
+          ].filter(Boolean).join(' · ')}
           onPress={() => router.push({ pathname: '/gathering/[id]', params: { id: item.id } })}
         />
       ))}
@@ -361,7 +379,7 @@ function Collections() {
 function Events() {
   const together=useTogether();
   const router = useTogetherRouter();
-  const { data, error, run, request } = useRecord<{ events: Event[] }>('/p1/events');
+  const { data, error, run, request } = useRecord<{ events: Event[] }>('/p1/events', 4000);
   return (
     <>
       {!!error && <Notice>{error}</Notice>}
@@ -371,7 +389,12 @@ function Events() {
         <ListRow
           key={event.id}
           title={eventLabels[event.kind] ?? '有新消息'}
-          detail={event.readAt ? '已查看' : '未查看'}
+          detail={[
+            event.payload?.title,
+            event.payload && formatGatheringTime(event.payload.startsAt),
+            event.payload && (event.payload.place || '集合地点待定'),
+            event.readAt ? '已查看' : '未查看',
+          ].filter(Boolean).join(' · ')}
           onPress={() => {
             void run(() => request('/p1/events/' + event.id + '/open', { method: 'POST' }), false);
             if (event.kind === 'wish_match') router.push({ pathname: '/social', params: { section: 'wishes' } });

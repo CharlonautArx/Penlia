@@ -2,7 +2,7 @@ import { readId } from '../core.mjs';
 import { pool } from '../db.mjs';
 import { getContributionAudience, setContributionAudience } from './contribution-consent.mjs';
 import * as collections from './collections.mjs';
-import { choose, invalid } from './common.mjs';
+import { canParticipate, choose, invalid } from './common.mjs';
 import * as gathering from './gatherings.mjs';
 import { gatheringChat } from './gathering-chat.mjs';
 import * as review from './moderation.mjs';
@@ -172,10 +172,13 @@ export async function p1Routes(
     switch (route) {
       case 'GET:list': {
         const { rows } = await pool.query(
-          `SELECT event.id,event.kind,event.subject_id AS "subjectId",event.opened_at AS "readAt",event.created_at AS "createdAt",
+          `SELECT event.id,event.kind,event.payload,event.subject_id AS "subjectId",event.opened_at AS "readAt",event.created_at AS "createdAt",
           (SELECT c.group_id FROM p1_calls c JOIN chat_group_members m ON m.group_id=c.group_id
             WHERE event.kind='group_call' AND c.id=event.subject_id AND m.user_id=$1) AS "groupId"
-        FROM p1_events event WHERE event.user_id=$1 ORDER BY event.created_at DESC,event.id DESC LIMIT 50`,
+        FROM p1_events event WHERE event.user_id=$1 AND (event.kind<>'gathering_finalized' OR EXISTS(
+          SELECT 1 FROM p1_gatherings g JOIN p1_gathering_members m ON m.gathering_id=g.id
+          WHERE g.id=event.subject_id AND m.user_id=$1 AND ${canParticipate('g.owner_id', 'm.user_id')}))
+        ORDER BY event.created_at DESC,event.id DESC LIMIT 50`,
           [me],
         );
         return { events: rows };

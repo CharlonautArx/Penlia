@@ -1,8 +1,9 @@
-import { MaterialCard } from '../../components/ui';
+import { Icon, MaterialCard } from '../../components/ui';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ActivityDiscussion } from '../../features/together/ActivityDiscussion';
 import { InvitationFormScroll } from '../../features/together/InvitationFormScroll';
 import { ShareInvitation } from '../../features/together/ShareInvitation';
+import { SharedCalendar } from '../life/calendar';
 import { LocationBubble } from '../../features/media/LocationCard';
 import { chooseCover } from '../../features/together/cover';
 import { useTogether, useTogetherRouter } from '../../features/together/navigation';
@@ -26,24 +27,21 @@ import {
   CheckRow,
   Choices,
   Field,
-  formatTime,
   InviteChoices,
   useRecord,
   type Category,
 } from '../../features/social/ui';
-import { gatheringStart } from '../../features/social/gathering-time';
+import { formatGatheringTime, gatheringStart } from '../../features/social/gathering-time';
 import { GatheringTimeFields } from '../../features/social/GatheringTimeFields';
 import { useSession } from '../../services/session';
 import { styles } from '../../theme';
 import { LifeLead } from '../../features/life/Editorial';
 
 type Mode = 'all' | 'open';
-type Intention = 'interested' | 'undecided' | 'unavailable';
-type Option = { id: string; startsAt: string; endsAt?: string; place: string };
+type Option = { id: string; startsAt: string; endsAt?: string; place: string; availableCount: number; unavailableCount: number };
 const modeNames = { all: '全员局', open: '自由局' };
-const intentions = { interested: '有兴趣', undecided: '还没决定', unavailable: '这次不方便' };
 const stateNames = {
-  interest: '匿名意向',
+  interest: '匿名投票',
   confirming: '自愿确认',
   formed: '已成局',
   completed: '已完成',
@@ -60,9 +58,8 @@ type Detail = {
     state: keyof typeof stateNames;
     choiceId: string | null;
     ballotClosed: boolean;
-    directProposal: boolean;
-    intention: Intention | null;
-    votes: string[];
+    ballotSubmitted: boolean;
+    finalized: boolean;
     confirmed: boolean;
     revision?: number;
     description?: string;
@@ -90,11 +87,10 @@ type Detail = {
       location: string;
     };
   };
-  updates?: { id: string; kind: string; createdAt: string }[];
+  updates?: { id: string; kind: string; createdAt: string; payload?: { startsAt: string; place: string } }[];
   options: Option[];
   attendees: { id: string; name: string }[];
   roster?: { id: string; name: string; note?: string; preparation?: string }[];
-  suggestion?: string;
 };
 
 export default function GatheringScreen() {
@@ -108,12 +104,12 @@ export default function GatheringScreen() {
   return id === 'new' ? (
     <GatheringForm friend={friend} category={category} title={title} place={place} />
   ) : (
-    <GatheringDetail id={id} />
+    <GatheringDetail key={id} id={id} />
   );
 }
 
-type DraftOption = { time: string; place: string; duration?: string };
-const blank = (): DraftOption => ({ time: '', place: '' });
+type DraftOption = { time: string; duration?: string };
+const blank = (): DraftOption => ({ time: '' });
 function OptionsEditor({ items, set }: { items: DraftOption[]; set: (items: DraftOption[]) => void }) {
   const together = useTogether();
   return (
@@ -123,11 +119,6 @@ function OptionsEditor({ items, set }: { items: DraftOption[]; set: (items: Draf
           <Section title={'候选 ' + (index + 1)} />
           <GatheringTimeFields value={option.time}
             change={(time) => set(items.map((item, i) => (i === index ? { ...item, time } : item)))} />
-          <Field
-            title="见面地点"
-            value={option.place}
-            onChangeText={(place) => set(items.map((item, i) => (i === index ? { ...item, place } : item)))}
-          />
           {together && (
             <Field
               title="预计时长（分钟，可稍后确定）"
@@ -154,13 +145,12 @@ function OptionsEditor({ items, set }: { items: DraftOption[]; set: (items: Draf
   );
 }
 const payload = (items: DraftOption[]) =>
-  items.map(({ time, place, duration }) => {
+  items.map(({ time, duration }) => {
     const startsAt = gatheringStart(time);
     if (duration && (!/^\d+$/.test(duration) || Number(duration) < 1 || Number(duration) > 44640))
       throw new Error('请输入 1 至 44640 分钟的活动时长。');
     return {
       startsAt,
-      place,
       endsAt: duration ? new Date(Date.parse(startsAt) + Number(duration) * 60000).toISOString() : undefined,
     };
   });
@@ -187,7 +177,7 @@ function GatheringForm({
       : '';
   const [clientId, setClientId] = useState(randomUUID);
   const [description, setDescription] = useState('');
-  const [meetingNote, setMeetingNote] = useState('');
+  const [meetingNote, setMeetingNote] = useState(place ?? '');
   const [cover, setCover] = useState('');
   const [capacity, setCapacity] = useState('');
   const [decision, setDecision] = useState('');
@@ -208,7 +198,7 @@ function GatheringForm({
   const [minimum, setMinimum] = useState('2');
   const [ids, setIds] = useState(friend ? [friend] : []);
   const [groupId, setGroupId] = useState('');
-  const [items, setItems] = useState<DraftOption[]>([{ time: '', place: place ?? '' }]);
+  const [items, setItems] = useState<DraftOption[]>([blank()]);
   useEffect(() => {
     if (!key) return;
     let live = true;
@@ -230,7 +220,10 @@ function GatheringForm({
         setItems(draft.items);
         setClientId(draft.clientId);
         setDescription(draft.description);
-        setMeetingNote(draft.meetingNote);
+        const previousPlaces = new Set<string>(
+          (draft.items as (DraftOption & { place?: string })[]).flatMap(item => item.place ? [item.place] : []),
+        );
+        setMeetingNote(draft.meetingNote || (previousPlaces.size === 1 ? [...previousPlaces][0] : place ?? ''));
         setCover(draft.cover);
         setAdvanced(draft.advanced);
         setSchedule(draft.schedule);
@@ -267,7 +260,7 @@ function GatheringForm({
     return () => {
       live = false;
     };
-  }, [key, again, source, request, session?.user.id]);
+  }, [key, again, source, request, session?.user.id, place]);
   const saveDraft = async () => {
     if (!key) return;
     await AsyncStorage.setItem(
@@ -304,7 +297,7 @@ function GatheringForm({
     >
       {together && (
         <>
-          <Invitation title={name.trim() || '发起约局'} detail={categories[kind]} cover={cover} />
+          <Invitation title={name.trim() || '发起约局'} cover={cover} />
           <Button
             label={cover ? '更换封面' : '选择活动封面'}
             icon="image-outline"
@@ -332,7 +325,7 @@ function GatheringForm({
             onChangeText={setDescription}
           />
           <Field
-            title="集合地点或说明（选填）"
+            title="集合地点"
             value={meetingNote}
             maxLength={240}
             onChangeText={setMeetingNote}
@@ -488,7 +481,7 @@ function GatheringForm({
                     : [],
                   allowCompanion: companion,
                   description,
-                  meetingNote: meetingNote || place || '',
+                  meetingNote,
                   cover: cover || undefined,
                   capacity: capacity ? Number(capacity) : undefined,
                   source: sourceId,
@@ -525,21 +518,19 @@ function GatheringDetail({ id }: { id: string }) {
   const [invited, setInvited] = useState<string[]>([]);
   const [group, setGroup] = useState('');
   const base = '/p1/gatherings/' + id;
-  const { data, busy, error, run, request, load } = useRecord<Detail>(base, 15000);
+  const { data, busy, error, run, request, load } = useRecord<Detail>(base, 4000);
   const { session } = useSession();
-  const [intent, setIntent] = useState<Intention>('undecided');
-  const [votes, setVotes] = useState<string[]>([]);
-  const [choice, setChoice] = useState('');
-  const [availability, setAvailability] = useState(false);
+  const [votes, setVotes] = useState<Record<string, boolean>>({});
+  const [availability, setAvailability] = useState(true);
   const [panel, setPanel] = useState<'reschedule' | 'propose' | 'cancel'>();
   const [options, setOptions] = useState([blank()]);
   const g = data?.gathering;
-  const myVotes = g?.votes.join(',') ?? '';
-  const myIntention = g?.intention ?? 'undecided';
-  useEffect(() => {
-    setIntent(myIntention);
-    setVotes(myVotes ? myVotes.split(',') : []);
-  }, [id, myIntention, myVotes]);
+  const vote = (optionId: string, available: boolean) => setVotes((last) => {
+    const next = { ...last };
+    if (next[optionId] === available) delete next[optionId];
+    else next[optionId] = available;
+    return next;
+  });
   const host = g?.ownerId === session?.user.id;
   const post = (path: string, body: Record<string, unknown>) =>
     request(base + '/' + path, { method: 'POST', body });
@@ -560,20 +551,23 @@ function GatheringDetail({ id }: { id: string }) {
       </Screen>
     );
   const selected = data.options.find((item) => item.id === g.choiceId);
-  const suggestion = data.options.find((item) => item.id === data.suggestion);
+  const placeName = g.meetingNote || selected?.place || '地点待商量';
+  const isVoting = g.state === 'interest' && !g.ballotClosed;
+  const canVote = isVoting && !g.ballotSubmitted;
+  const status = g.state === 'interest' && g.ballotClosed ? '投票已结束'
+    : g.finalized && g.state === 'confirming' ? '已确定时间' : stateNames[g.state];
   return (
     <Screen title="约局详情" back={back} refreshing={busy} onRefresh={() => void load()}>
       {together ? (
         <>
           <Invitation
             title={g.title}
-            detail={g.directProposal && g.state === 'interest' ? '待商量' : stateNames[g.state]}
+            detail={status}
             cover={g.cover}
           />
-          <Section title={selected ? formatTime(selected.startsAt) : '时间待商量'} />
-          {!!selected?.endsAt && <Text style={styles.muted}>至 {formatTime(selected.endsAt)}</Text>}
-          <Text style={styles.body}>{selected?.place || g.meetingNote || '地点待商量'}</Text>
-          {!!selected?.place && !!g.meetingNote && <Text style={styles.muted}>{g.meetingNote}</Text>}
+          <Section title={selected ? formatGatheringTime(selected.startsAt) : '时间待商量'} />
+          {!!selected?.endsAt && <Text style={styles.muted}>至 {formatGatheringTime(selected.endsAt)}</Text>}
+          <Text style={styles.body}>{placeName}</Text>
           {!!g.description && <Text style={styles.body}>{g.description}</Text>}
           {g.checklist && (
             <ListRow
@@ -846,8 +840,10 @@ function GatheringDetail({ id }: { id: string }) {
               {data.updates.map((update) => (
                 <ListRow
                   key={update.id}
-                  title={update.kind === 'gathering_invited' ? '收到这次邀请' : '活动有更新'}
-                  detail={formatTime(update.createdAt)}
+                  title={update.kind === 'gathering_invited' ? '收到这次邀请' : update.payload ? '约局时间已确定' : '活动有更新'}
+                  detail={update.payload
+                    ? formatGatheringTime(update.payload.startsAt) + ' · ' + (update.payload.place || '集合地点待定')
+                    : formatGatheringTime(update.createdAt)}
                 />
               ))}
             </>
@@ -888,28 +884,16 @@ function GatheringDetail({ id }: { id: string }) {
           title={g.title}
           icon="calendar-clear-outline"
           tone="rose"
-          detail={g.state === 'interest' && g.directProposal ? '直接提议时间' : stateNames[g.state]}
+          detail={status}
         >
           <Text style={styles.muted}>
             {modeNames[g.mode]}
             {g.mode === 'open' ? ' · 至少 ' + g.minimum + ' 人参加' : ''}
           </Text>
-          {selected && (
-            <Text style={styles.strong}>
-              {formatTime(selected.startsAt)} · {selected.place}
-            </Text>
-          )}
+          {selected && <Text style={styles.strong}>{formatGatheringTime(selected.startsAt)}</Text>}
+          <Text style={styles.muted}>{placeName}</Text>
         </LifeLead>
       )}
-      {['interest', 'confirming', 'formed'].includes(g.state) && (
-        <Button
-          label={availability ? '隐藏空闲参考' : '查看空闲参考'}
-          icon="calendar-outline"
-          variant="soft"
-          onPress={() => setAvailability(!availability)}
-        />
-      )}
-      {availability && <Availability id={id} options={data.options} />}
       {host && g.category === 'travel' && ['formed', 'completed'].includes(g.state) && (
         <Button
           label="转为共同旅行"
@@ -931,82 +915,56 @@ function GatheringDetail({ id }: { id: string }) {
           }
         />
       )}
-      {g.state === 'interest' && (
+      {(g.state === 'interest' || g.ballotClosed) && !!data.options.length && (
         <>
-          <Section title={g.directProposal ? '直接提议时间' : '匿名意向'} />
-          {g.directProposal ? (
-            <Text style={styles.muted}>
-              {host ? '选一个时间发给朋友，请他们自愿确认。' : '等发起者提议时间后，你可以自愿确认。'}
-            </Text>
-          ) : (
-            <>
-              <Text style={styles.muted}>选择仅本人可见。封票后，票数和个人选择仍保密。</Text>
-              {!g.ballotClosed ? (
-                <Choices labels={intentions} value={intent} set={setIntent} />
-              ) : (
-                <Text style={styles.muted}>本轮意向已结束。</Text>
-              )}
-            </>
-          )}
+          <Section title={isVoting ? '匿名投票' : '投票结果'} />
+          {isVoting && <Text style={styles.muted}>
+            {g.ballotSubmitted ? '你已提交意向。' : '可以跳过任意时间。提交后不可修改。所有参与者只看到汇总票数。'}
+          </Text>}
           {data.options.map((item) => (
             <MaterialCard key={item.id}>
-              <Text style={styles.strong}>{formatTime(item.startsAt)}</Text>
-              <Text style={styles.muted}>
-                {item.place || '地点待商量'}
-                {item.endsAt ? ' · 至 ' + formatTime(item.endsAt) : ''}
-              </Text>
-              {!g.directProposal && !g.ballotClosed && intent !== 'unavailable' && (
-                <CheckRow
-                  label="这个时间方便"
-                  selected={votes.includes(item.id)}
-                  action={() =>
-                    setVotes((last) =>
-                      last.includes(item.id) ? last.filter((key) => key !== item.id) : [...last, item.id],
-                    )
-                  }
-                />
+              <View style={[styles.row, { flexWrap: 'wrap' }]}>
+                <Text style={[styles.strong, { flexGrow: 1 }]}>{formatGatheringTime(item.startsAt)}</Text>
+                <View accessible accessibilityLabel={`方便 ${item.availableCount ?? 0} 票，不方便 ${item.unavailableCount ?? 0} 票`} style={styles.row}>
+                  <Icon name="checkmark" size={15} color="#2379BA" />
+                  <Text style={styles.small}>{item.availableCount ?? 0}</Text>
+                  <Icon name="close" size={15} color="#CA4659" />
+                  <Text style={styles.small}>{item.unavailableCount ?? 0}</Text>
+                </View>
+              </View>
+              {!!item.endsAt && <Text style={styles.muted}>至 {formatGatheringTime(item.endsAt)}</Text>}
+              {!g.meetingNote && !!item.place && <Text style={styles.muted}>{item.place}</Text>}
+              {canVote && (
+                <>
+                  <CheckRow label="该时间方便（候选）" selected={votes[item.id] === true} action={() => vote(item.id, true)} />
+                  <CheckRow label="该时间不方便" selected={votes[item.id] === false} action={() => vote(item.id, false)} />
+                </>
               )}
-              {host && (
-                <CheckRow
-                  label={g.directProposal ? '选择要提议的时间' : '选择为正式时间'}
-                  selected={choice === item.id}
-                  action={() => setChoice(item.id)}
-                />
+              {host && g.state === 'interest' && g.ballotClosed && (
+                <Button label="确认选择" variant="gradient" capsule
+                  disabled={busy || Date.parse(item.startsAt) <= Date.now()}
+                  onPress={() => organize('choose', { optionId: item.id })} />
               )}
+              {selected?.id === item.id && <Text style={styles.muted}>最终时间</Text>}
             </MaterialCard>
           ))}
-          {!g.directProposal && !g.ballotClosed && (
-            <Button
-              label={g.intention ? '更新我的意向' : '提交我的意向'}
-              disabled={busy}
-              onPress={() => void run(() => post('intention', { intention: intent, optionIds: votes }))}
-            />
+          {canVote && (
+            <Button label="提交意向" disabled={busy} onPress={() => void run(async () => {
+              const choices = data.options.flatMap(({ id: optionId }) =>
+                votes[optionId] === undefined ? [] : [{ optionId, available: votes[optionId] }],
+              );
+              await post('intention', { choices });
+              setVotes({});
+            })} />
           )}
-          {host && (
-            <>
-              {!g.directProposal && !g.ballotClosed && (
-                <Button
-                  label="结束匿名意向并查看建议"
-                  variant="soft"
-                  disabled={busy}
-                  onPress={() => organize('seal')}
-                />
-              )}
-              {!g.directProposal && g.ballotClosed && (
-                <Notice>
-                  {suggestion
-                    ? '推荐 ' + formatTime(suggestion.startsAt) + ' · ' + suggestion.place
-                    : '本轮没有可公开的推荐时间。'}
-                </Notice>
-              )}
-              <Button
-                label={g.directProposal ? '提议时间并开放确认' : '公布时间并开放确认'}
-                variant="gradient"
-                disabled={!choice || busy}
-                onPress={() => organize('choose', { optionId: choice })}
-              />
-            </>
-          )}
+          {host && isVoting && <Button label="结束投票" variant="soft" disabled={busy} onPress={() => organize('seal')} />}
+        </>
+      )}
+      {!!data.options.length && ['interest', 'confirming', 'formed'].includes(g.state) && (
+        <>
+          <Button label={availability ? '隐藏共享日历' : '查看共享日历'}
+            icon="calendar-outline" variant="soft" onPress={() => setAvailability(!availability)} />
+          {availability && <SharedCalendar gatheringId={id} candidates={data.options} />}
         </>
       )}
       {['confirming', 'formed'].includes(g.state) && (
@@ -1044,7 +1002,7 @@ function GatheringDetail({ id }: { id: string }) {
               }
             />
           )}
-          {host && (
+          {host && !g.finalized && (
             <Button
               label="重新选择时间"
               variant="soft"
@@ -1112,34 +1070,5 @@ function GatheringDetail({ id }: { id: string }) {
         </Sheet>
       )}
     </Screen>
-  );
-}
-
-function Availability({ id, options }: { id: string; options: Option[] }) {
-  const { data, error } = useRecord<{
-    options: { id: string; includedCalendars: number; hasKnownConflict?: boolean; allFree: boolean }[];
-  }>('/p2/availability/' + id);
-  return (
-    <MaterialCard>
-      <Section title="共享日程参考" />
-      <Text style={styles.muted}>
-        按已填写的活动时段比对。时长待定时，仅能核对开始时刻。未共享的时段仍是未知，能否参加以本人确认为准。
-      </Text>
-      {!!error && <Notice>{error}</Notice>}
-      {data?.options.map((item) => {
-        const option = options.find((candidate) => candidate.id === item.id);
-        return option ? (
-          <Text key={item.id} style={styles.body}>
-            {formatTime(option.startsAt)} ·{' '}
-            {(item.hasKnownConflict ?? !item.allFree)
-              ? '已纳入的日程有冲突'
-              : option.endsAt
-                ? '已授权日程未显示冲突'
-                : '开始时刻未显示冲突，时长待定'}{' '}
-            · {item.includedCalendars === 1 ? '仅纳入你的日程' : item.includedCalendars + ' 份日程'}
-          </Text>
-        ) : null;
-      })}
-    </MaterialCard>
   );
 }

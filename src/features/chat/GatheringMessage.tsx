@@ -2,7 +2,8 @@ import { router } from 'expo-router';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../../components/ui';
 import { colors, radius, space, styles } from '../../theme';
-import { formatTime, useRecord } from '../social/ui';
+import { formatGatheringTime } from '../social/gathering-time';
+import { useRecord } from '../social/ui';
 import type { MessageLongPress } from './record-model';
 
 export type ChatInvitation = {
@@ -26,8 +27,8 @@ function Cover({ id }: { id: string }) {
 }
 
 export function GatheringMessage({ value, onLongPress }: { value: ChatInvitation; onLongPress?: MessageLongPress }) {
-  const timing = value.startsAt ? formatTime(value.startsAt) : '时间待定';
-  const state = value.state === 'cancelled' ? '已取消' : value.state === 'completed' ? '已完成' : '约局邀请';
+  const timing = value.startsAt ? formatGatheringTime(value.startsAt) : '时间待定';
+  const state = value.state === 'cancelled' ? '已取消' : value.state === 'completed' ? '已完成' : value.state === 'confirming' || value.state === 'formed' ? '已确定时间' : '约局邀请';
   return <Pressable accessibilityRole="link" accessibilityLabel={'查看约局 ' + value.title}
     onPress={() => router.push({ pathname: '/gathering/[id]', params: { id: value.gatheringId, together: '1' } })}
     onLongPress={onLongPress} style={({ pressed }) => [local.card, pressed && { opacity: 0.76 }]}>

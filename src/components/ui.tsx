@@ -110,8 +110,9 @@ export function Avatar({ name, source, size = 46, userId, localPhotoId }: {
     </View>;
 }
 
-export function Button({ label, icon, onPress, onLongPress, disabled, variant = 'primary' }: {
+export function Button({ label, icon, onPress, onLongPress, disabled, capsule = false, variant = 'primary' }: {
   label: string; icon?: IconName; onPress: () => void; onLongPress?: PressableProps['onLongPress']; disabled?: boolean;
+  capsule?: boolean;
   variant?: 'primary' | 'soft' | 'danger' | 'gradient' | 'quiet';
 }) {
   const { reduced } = useAppearance();
@@ -121,12 +122,12 @@ export function Button({ label, icon, onPress, onLongPress, disabled, variant = 
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }}
       disabled={disabled} onPress={onPress} onLongPress={onLongPress}
       style={({ pressed }) => [
-        ui.button, variant === 'soft' && ui.soft,
+        ui.button, capsule && { borderRadius: radius.pill }, variant === 'soft' && ui.soft,
         variant === 'danger' && ui.danger, pressed && ui.pressed,
         isLiquidGlass && pressed && !reduced && ui.compress, disabled && ui.disabled,
       ]}>
       {isLiquidGlass && variant !== 'quiet' ? <DepthGlass level={primary ? 'strong' : 'medium'}
-        roundness={radius.control} tone={primary ? 'brand' : 'clear'} rimOnly={variant === 'danger'} />
+        roundness={capsule ? radius.pill : radius.control} tone={primary ? 'brand' : 'clear'} rimOnly={variant === 'danger'} />
         : primary && <GlassLayer tone={variant === 'gradient' ? 'feature' : 'control'} />}
       {icon && <Icon name={icon} size={17} color={foreground} />}
       <Text style={[ui.buttonText, { color: foreground }]}>{label}</Text>

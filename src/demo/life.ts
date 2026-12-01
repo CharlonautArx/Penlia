@@ -383,7 +383,7 @@ export function offlineRequest(store: Rows, path: string, method: string, body: 
           const option = options.find((item) => item.id === entry.choiceId) ??
             [...options].sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)))[0];
           return { id: entry.id, gatheringId: entry.id, title: entry.title, mine: true, sentAt: entry.createdAt,
-            state: entry.state, startsAt: option?.startsAt, place: option?.place || entry.meetingNote, optionCount: options.length, hasCover: !!entry.cover };
+            state: entry.state, startsAt: option?.startsAt, place: entry.meetingNote || option?.place, optionCount: options.length, hasCover: !!entry.cover };
         });
       const limit = Number(query.get('limit')) || 40;
       return { invitations: invitations.slice(0, limit), more: invitations.length > limit && limit < 400 };
@@ -460,7 +460,15 @@ export function offlineRequest(store: Rows, path: string, method: string, body: 
       if (remove && find('collections',String(find('entries',String(contribution.entryId))?.collectionId))?.activityJournal) return drop('contributions',contribution);
       return upsert('contributions', { media: assetRefs(contribution.media) });
     }
-    if (area === 'events') return { events: rows('events') };
+    if (area === 'events') {
+      const events = rows('events');
+      if (action === 'open') {
+        const item = events.find((event) => event.id === id);
+        if (item && !item.readAt) save('events', { ...item, readAt: now() });
+        return {};
+      }
+      return { events };
+    }
     if (area === 'boundary') {
       const reports = rows('reports').filter((report) => report.kind === 'boundary').sort(newestFirst);
       if (!get) {
@@ -519,16 +527,28 @@ export function offlineRequest(store: Rows, path: string, method: string, body: 
       if (!get) return upsert('calendars', { ownerId: self, revision: 1 });
       const from = query.get('from') ?? '';
       const until = query.get('until') ?? '\uffff';
-      const shared = rows('calendarShares').filter((row) => row.viewerId === self && row.accepted);
-      const events = rows('calendars').filter((row) => String(row.startsAt) < until && String(row.endsAt) > from &&
-        (row.ownerId === self || shared.some((calendar) => calendar.ownerId === row.ownerId)));
+      const gatheringId = query.get('gathering');
+      const activity = gatheringId && rows('gatherings').find((row) => row.id === gatheringId);
+      if (gatheringId && (!activity || (activity.ownerId !== self && !strings(activity.memberIds).includes(self))))
+        throw new Error('找不到可访问的约局。');
+      const participants = activity ? [...strings(activity.memberIds), String(activity.ownerId)] : undefined;
+      const shared = rows('calendarShares').filter((row) => row.viewerId === self && row.accepted &&
+        (!participants || participants.includes(String(row.ownerId))));
+      const events = rows('calendars').flatMap((row) => {
+        if (!(String(row.startsAt) < until && String(row.endsAt) > from)) return [];
+        if (row.ownerId === self) return [row];
+        const grant = shared.find((calendar) => calendar.ownerId === row.ownerId);
+        if (!grant || row.visibility === 'private') return [];
+        return grant.access === 'detail' && row.visibility === 'detail' ? [row]
+          : [{ id: row.id, ownerId: row.ownerId, startsAt: row.startsAt, endsAt: row.endsAt, title: '忙碌' }];
+      });
       let start = Date.parse(from);
       const end = Date.parse(until);
       const windows: { startsAt: string; endsAt: string }[] = [];
       const window = (stop: number) => {
         if (stop - start >= 1_800_000) windows.push({ startsAt: new Date(start).toISOString(), endsAt: new Date(stop).toISOString() });
       };
-      if (Number.isFinite(start) && Number.isFinite(end)) {
+      if (!gatheringId && Number.isFinite(start) && Number.isFinite(end)) {
         for (const entry of [...events].sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)))) {
           window(Math.min(end, Date.parse(String(entry.startsAt))));
           start = Math.max(start, Date.parse(String(entry.endsAt)));

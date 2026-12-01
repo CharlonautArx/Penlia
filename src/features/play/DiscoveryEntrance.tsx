@@ -13,7 +13,8 @@ const glassTint = brandStops(['4D', '38', '4D', '38', '4D']);
 const supportsAndroidBlur = Platform.OS === 'android' && Number(Platform.Version) >= 31;
 const supportsBlur = supportsAndroidBlur || Platform.OS === 'ios' || Platform.OS === 'web';
 
-export function DiscoveryEntrance({ onPress }: { onPress: () => void }) {
+export function DiscoveryEntrance({ onPress, gathering = false }: { onPress: () => void; gathering?: boolean }) {
+  const title = gathering ? '一键约局' : '一起';
   const { reduced, scheme } = useAppearance();
   const focused = useIsFocused();
   const target = useRef<ComponentRef<typeof View>>(null);
@@ -23,8 +24,8 @@ export function DiscoveryEntrance({ onPress }: { onPress: () => void }) {
     {supportsAndroidBlur && <BlurTargetView ref={target} pointerEvents="none" aria-hidden style={local.backdrop}>
       <View style={local.backdropPaint} />
     </BlurTargetView>}
-    <Pressable accessibilityLabel="一起" accessibilityRole="button" onPress={onPress}
-      style={({ pressed }) => [local.entrance, pressed && !reduced && local.shrink]}>
+    <Pressable accessibilityLabel={title} accessibilityRole="button" onPress={onPress}
+      style={({ pressed }) => [local.entrance, gathering && local.compact, pressed && !reduced && local.shrink]}>
       {({ pressed }) => <>
         <View pointerEvents="none" aria-hidden style={StyleSheet.absoluteFill}>
           {focused && supportsBlur && <BlurView blurTarget={target} blurMethod="dimezisBlurViewSdk31Plus"
@@ -34,7 +35,7 @@ export function DiscoveryEntrance({ onPress }: { onPress: () => void }) {
             style={[StyleSheet.absoluteFill, pressed && local.pressed]} />
           <View style={local.rim} />
         </View>
-        <Text style={local.title}>一起</Text>
+        <Text style={[local.title, gathering && type.title]}>{title}</Text>
         <View style={local.arrow}><Icon name="chevron-forward" size={17} /></View>
       </>}
     </Pressable>
@@ -45,7 +46,8 @@ const local = StyleSheet.create({
   shadow: { borderRadius: radius.sheet, boxShadow: '0px 3px 10px #24212A0B' },
   backdrop: { ...StyleSheet.absoluteFill, borderRadius: radius.sheet, overflow: 'hidden' },
   backdropPaint: { ...StyleSheet.absoluteFill, backgroundColor: colors.backdrop },
-  entrance: { ...styles.row, minHeight: 125, padding: space.lg, borderRadius: radius.sheet, overflow: 'hidden' },
+  entrance: { ...styles.row, minHeight: 83, padding: space.lg, borderRadius: radius.sheet, overflow: 'hidden' },
+  compact: { minHeight: 54, paddingVertical: space.xxs },
   rim: { ...StyleSheet.absoluteFill, borderRadius: radius.sheet, borderWidth: StyleSheet.hairlineWidth,
     borderColor: '#FFFFFF52', borderTopColor: '#FFFFFF8F' },
   title: { ...type.display, color: colors.ink, flexShrink: 1, paddingRight: 50 },

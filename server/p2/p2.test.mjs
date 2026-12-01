@@ -294,13 +294,21 @@ test('P2 HTTP workflows against PostgreSQL with runtime grants', async (t) => {
       assert.deepEqual(ok(await p2(a, '/availability/' + travel)).options, [
         { id: first.options[0].id, durationKnown:false, includedCalendars: 2, hasKnownConflict: true, allFree: false },
       ]);
+      const sharedCalendar = '/calendar?' + new URLSearchParams({
+        gathering: travel, from: next, until: new Date(+new Date(next) + 86400000).toISOString(),
+      });
+      assert.deepEqual(ok(await p2(a, sharedCalendar)).events.map((event) => event.title), ['忙碌']);
+      assert.deepEqual(ok(await p2(a, sharedCalendar)).windows, []);
+      assert.equal((await p2(c, sharedCalendar)).status, 404);
       ok(await write(b, '/calendar-shares', { action: 'revoke', userId: id(a) }));
+      assert.deepEqual(ok(await p2(a, sharedCalendar)).events, []);
       assert.deepEqual(ok(await p2(a, '/availability/' + travel)).options, [
         { id: first.options[0].id, durationKnown:false, includedCalendars: 1, hasKnownConflict: false, allFree: false },
       ]);
       assert.equal((await p2(c, '/availability/' + travel)).status, 404);
       ok(await write(a, '/calendar-shares', { action: 'revoke', userId: id(b) }));
       assert.deepEqual(ok(await p2(b, path)).events, []);
+      ok(await api(a, '/p1/gatherings/' + travel + '/organize', 'POST', { action: 'seal' }));
       ok(
         await api(a, '/p1/gatherings/' + travel + '/organize', 'POST', {
           action: 'choose',

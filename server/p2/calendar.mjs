@@ -1,7 +1,7 @@
 import { cleanText, inTransaction, readId } from '../core.mjs';
 import { pool } from '../db.mjs';
 import { blocked, lockUsers } from '../p0/access.mjs';
-import { assertAllowed, choose, conflict, invalid, missing, notify, timeOf } from '../p1/common.mjs';
+import { assertAllowed, canParticipate, choose, conflict, invalid, missing, notify, timeOf } from '../p1/common.mjs';
 import { known } from './access.mjs';
 import { dayMs, revisionOf, textOf } from './common.mjs';
 
@@ -40,11 +40,20 @@ export function sharedFreeWindows(rangeStart, rangeEnd, events) {
 
 export async function calendarView(user, query) {
   const [start, end] = interval(query.get('from'), query.get('until'));
+  const gathering = query.has('gathering') ? readId(query.get('gathering')) : null;
+  if (gathering && !(await pool.query(
+    `SELECT 1 FROM p1_gatherings g JOIN p1_gathering_members m ON m.gathering_id=g.id
+      WHERE g.id=$1 AND m.user_id=$2 AND ${canParticipate('g.owner_id', 'm.user_id')}`,
+    [gathering, user],
+  )).rowCount) throw missing();
   const all = await pool.query(
     `SELECT u.id,u.name, CASE WHEN u.id=$1 THEN 'detail' ELSE grant_row.access END AS access
     FROM users u LEFT JOIN p2_calendar_shares grant_row ON grant_row.owner_id=u.id AND grant_row.viewer_id=$1
-    WHERE u.id=$1 OR grant_row.accepted AND ${known('u.id', '$1::uuid')} ORDER BY (u.id=$1) DESC,u.name,u.id LIMIT 30`,
-    [user],
+    WHERE u.id=$1 OR (grant_row.accepted AND ${known('u.id', '$1::uuid')} AND ($2::uuid IS NULL OR EXISTS(
+      SELECT 1 FROM p1_gathering_members m JOIN p1_gatherings g ON g.id=m.gathering_id
+      WHERE g.id=$2 AND m.user_id=u.id AND ${canParticipate('g.owner_id', 'm.user_id')})))
+    ORDER BY (u.id=$1) DESC,u.name,u.id LIMIT 30`,
+    [user, gathering],
   );
   const { rows: own } = await pool.query(
     `SELECT ${fields},owner_id AS "ownerId" FROM p2_calendar_events e
@@ -63,7 +72,7 @@ export async function calendarView(user, query) {
   );
   const events = [...own.slice(0, 500), ...shared.slice(0, 500)];
   const truncated = own.length > 500 || shared.length > 500;
-  const windows = all.rows.length > 1 && !truncated ? sharedFreeWindows(start, end, events).slice(0, 16) : [];
+  const windows = !gathering && all.rows.length > 1 && !truncated ? sharedFreeWindows(start, end, events).slice(0, 16) : [];
   return { calendars: all.rows, events, truncated, windows, basis: estimateBasis };
 }
 

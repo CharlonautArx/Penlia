@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarDays, gatheringStart, localDay } from '../src/features/social/gathering-time.ts';
+import { calendarDays, formatGatheringTime, gatheringStart, localDay } from '../src/features/social/gathering-time.ts';
 
 test('calendar aligns the first and last day and includes leap day', () => {
   const leap = calendarDays(2028, 1);
@@ -22,4 +22,10 @@ test('activity times use the local time zone and 24:00 rolls to the next day', (
 test('activity time rejects partial choices and invalid calendar dates', () => {
   for (const input of ['2027-12-31 ', ' 09:30', '2027-02-29 10:00', '2027-12-31 24:01', '2027-12-31 19:60'])
     assert.throws(() => gatheringStart(input));
+});
+
+test('gathering results and notices use a zero-padded 24-hour clock', () => {
+  for (const clock of ['00:07', '09:20', '12:00', '19:35', '23:58']) {
+    assert.equal(formatGatheringTime(gatheringStart('2026-12-10 ' + clock)), '2026/12/10 ' + clock);
+  }
 });

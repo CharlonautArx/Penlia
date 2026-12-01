@@ -8,7 +8,7 @@ export async function gatheringChat(user, peer, rawLimit) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 400) throw invalid();
   const { rows } = await pool.query(
     `SELECT recent.id, recent."gatheringId", recent.title, recent.mine, recent."sentAt",
-       recent.state, option.starts_at AS "startsAt", coalesce(nullif(option.place, ''), recent.meeting_note) AS place,
+       recent.state, option.starts_at AS "startsAt", coalesce(nullif(recent.meeting_note, ''), option.place) AS place,
        (SELECT count(*)::int FROM p1_gathering_options o WHERE o.gathering_id=recent."gatheringId") AS "optionCount",
        recent."hasCover"
      FROM (

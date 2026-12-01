@@ -23,3 +23,8 @@ export function gatheringStart(value: string) {
     throw new Error('此时间在当地时区不可用，请另选时间。');
   return date.toISOString();
 }
+
+export function formatGatheringTime(value: string) {
+  const date = new Date(value);
+  return localDay(date).replaceAll('-', '/') + ' ' + padTime(date.getHours()) + ':' + padTime(date.getMinutes());
+}

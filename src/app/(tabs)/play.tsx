@@ -24,7 +24,12 @@ export default function PlayScreen() {
   const places = visiblePlaces(result);
 
   return <Screen>
-    <DiscoveryEntrance onPress={() => router.push('/life')} />
+    <View style={{ gap: space.sm }}>
+      <DiscoveryEntrance onPress={() => router.push('/life')} />
+      <DiscoveryEntrance gathering onPress={() => router.push({
+        pathname: '/social', params: { section: 'gatherings', together: '1' },
+      })} />
+    </View>
     <View style={pilot.section}>
       <View style={local.heading}>
         <Text accessibilityRole="header" style={pilot.heading}>线下去处</Text>

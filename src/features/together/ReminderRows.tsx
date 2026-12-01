@@ -1,3 +1,4 @@
+import { formatGatheringTime } from '../social/gathering-time';
 import { useTogether, useTogetherRouter } from './navigation';
 import { ListRow, Notice, Screen } from '../../features/together/ui';
 import { back, useRecord } from '../../features/social/ui';
@@ -80,7 +81,7 @@ function ActivityReminders({ showEmpty, emptyText }: { showEmpty: boolean; empty
           title={item.title}
           detail={
             '活动即将开始 · ' +
-            new Date(item.startsAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+            formatGatheringTime(item.startsAt)
           }
           onPress={() => router.push({ pathname: '/gathering/[id]', params: { id: item.id } })}
         />

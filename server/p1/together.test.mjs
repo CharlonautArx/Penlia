@@ -130,11 +130,12 @@ test('Together HTTP integration on isolated PostgreSQL', async (t) => {
       ok(await post(b, notes, { action: 'leave' }));
       assert.equal(ok(await p1(a, notes)).messages.length, 0);
       const choiceId = ok(await p1(a, base)).options[0].id;
+      ok(await post(a, base + '/organize', { action: 'seal' }));
       ok(await post(a, base + '/organize', { action: 'choose', optionId: choiceId }));
       assert.equal(ok(await p1(a, base)).gathering.agreedChoice, '甲店');
       const updates = ok(await p1(b, base)).updates;
       const inbox = ok(await p1(b, '/events')).events.filter((event) => event.subjectId === id);
-      for (const kind of ['gathering_invited', 'gathering_updated']) {
+      for (const kind of ['gathering_invited', 'gathering_finalized']) {
         const notice = updates.find((event) => event.kind === kind);
         assert.ok(notice);
         assert.ok(inbox.some((event) => event.id === notice.id && event.kind === kind));
@@ -211,6 +212,7 @@ test('Together HTTP integration on isolated PostgreSQL', async (t) => {
     assert.equal((await chat(b, a))[0].startsAt, startsAt);
     assert.equal((await chat(b, a))[0].title, edit.title);
     ok(await post(b, base + '/personal', { action: 'answer', answer: '茶' }));
+    ok(await post(a, base + '/organize', { action: 'seal' }));
     ok(await post(a, base + '/organize', { action: 'choose', optionId: option.id }));
     const confirmations = await Promise.all(
       [b, c].map((who) => post(who, base + '/confirm', { attend: true, choiceId: option.id })),
@@ -239,6 +241,9 @@ test('Together HTTP integration on isolated PostgreSQL', async (t) => {
         .visibility,
       'private',
     );
+    ok(await post(a, base + '/organize', { action: 'reschedule', options: [{ startsAt }] }), 409);
+    // Emulate an existing pre-migration event to test historical rescheduling.
+    await admin.query('UPDATE p1_gatherings SET finalized_at=NULL WHERE id=$1', [id]);
     ok(await post(a, base + '/organize', { action: 'reschedule', options: [{ startsAt }] }));
     assert.equal(ok(await p1(attendee, base)).gathering.confirmed, false);
     assert.equal(
@@ -247,6 +252,7 @@ test('Together HTTP integration on isolated PostgreSQL', async (t) => {
     );
     assert.equal(ok(await api(attendee, '/p2/availability/' + id)).options[0].allFree, false);
     const next = ok(await p1(other, base)).options[0];
+    ok(await post(a, base + '/organize', { action: 'seal' }));
     ok(await post(a, base + '/organize', { action: 'choose', optionId: next.id }));
     ok(await post(other, base + '/confirm', { attend: true, choiceId: option.id }), 409);
     assert.equal(ok(await p1(other, base)).gathering.reminderMinutes, null);
@@ -275,6 +281,7 @@ test('Together HTTP integration on isolated PostgreSQL', async (t) => {
       ok(await post(a, base + '/roster', { action: 'invite', memberIds: [userId(c)] }));
       assert.equal(ok(await p1(c, base)).gathering.cover, null);
       const choiceId = ok(await p1(a, base)).options[0].id;
+      ok(await post(a, base + '/organize', { action: 'seal' }));
       ok(await post(a, base + '/organize', { action: 'choose', optionId: choiceId }));
       ok(await post(b, base + '/confirm', { choiceId, attend: true }));
       ok(await post(c, base + '/confirm', { choiceId, attend: true }));

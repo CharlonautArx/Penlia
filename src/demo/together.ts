@@ -10,6 +10,18 @@ const check = (ok: unknown, message = '当前状态已变化，请刷新后重�
   if (!ok) throw new Error(message);
 };
 
+function publicGathering({ votes, unavailableVotes, intention, suggestion, options, ...value }: Row) {
+  return { ...value, ballotSubmitted: !!intention };
+}
+
+function previewOptions(row: Row) {
+  return array(row.options).map((option) => ({
+    ...option,
+    availableCount: Number(ids(row.votes).includes(option.id)),
+    unavailableCount: Number(ids(row.unavailableVotes).includes(option.id)),
+  }));
+}
+
 export function previewGathering(
   store: Rows,
   id: string | undefined,
@@ -20,13 +32,23 @@ export function previewGathering(
   const records = read
     ? (store.gatherings ?? [])
     : (store.gatherings = (store.gatherings ?? []).map((row) => ({ ...row })));
-  if (!id && read) return { gatherings: records };
-  const options = () =>
-    array(body.options).map((item) => {
-      check(Date.parse(String(item.startsAt)) > Date.now(), '候选时间需在未来。');
-      check(!item.endsAt || Date.parse(String(item.endsAt)) > Date.parse(String(item.startsAt)));
-      return { ...item, id: randomUUID() };
+  if (!id && read) return {
+    gatherings: records.filter((row) => row.ownerId === self || ids(row.memberIds).includes(self))
+      .map((row) => ({ ...publicGathering(row), startsAt: array(row.options).find((o) => o.id === row.choiceId)?.startsAt })),
+  };
+  const options = () => {
+    const times = array(body.options);
+    check(Array.isArray(body.options) && times.length <= 8);
+    const starts = new Set<number>();
+    return times.map((item) => {
+      const start = Date.parse(String(item?.startsAt));
+      check(start > Date.now(), '候选时间需在未来。');
+      check(!starts.has(start), '候选项重复。');
+      starts.add(start);
+      check(!item.endsAt || Date.parse(String(item.endsAt)) > start);
+      return { id: randomUUID(), startsAt: item.startsAt, endsAt: item.endsAt, place: '' };
     });
+  };
   if (!id) {
     const existing = records.find((g) => g.clientId === body.clientId && g.ownerId === self);
     if (existing) return { id: existing.id };
@@ -110,8 +132,9 @@ export function previewGathering(
       (c) => c.gatheringId === id && (c.ownerId === self || c.state === 'active'),
     );
     return {
-      gathering: { ...row, inCalendar: !!linked(), source, checklist, journalId: journal?.id },
-      options: row.options,
+      gathering: { ...publicGathering(row), inCalendar: !!linked(), source, checklist, journalId: journal?.id },
+      options: previewOptions(row),
+      updates: (store.events ?? []).filter((event) => event.subjectId === id),
       attendees: row.attendees,
       roster: host ? guests.map((id) => ({ id, name: friendName(id) })) : undefined,
     };
@@ -140,20 +163,27 @@ export function previewGathering(
         check(array(row.options).length);
         break;
       case 'seal':
-        check(row.state === 'interest' && !row.directProposal);
+        check(row.state === 'interest' && array(row.options).length);
         row.ballotClosed = true;
         break;
       case 'choose':
         check(
-          row.state === 'interest' &&
+          row.state === 'interest' && row.ballotClosed &&
             array(row.options).some(
               (o) => o.id === body.optionId && Date.parse(String(o.startsAt)) > Date.now(),
             ),
         );
-        Object.assign(row, { state: 'confirming', choiceId: body.optionId, confirmed: true, attendees: [] });
+        Object.assign(row, { state: 'confirming', choiceId: body.optionId, finalized: true, confirmed: true, attendees: [] });
+        {
+          const chosen = array(row.options).find((o) => o.id === body.optionId)!;
+          store.events = [{
+            id: randomUUID(), kind: 'gathering_finalized', subjectId: id, createdAt: new Date().toISOString(),
+            payload: { title: row.title, startsAt: chosen.startsAt, place: row.meetingNote || chosen.place || '' },
+          }, ...(store.events ?? [])];
+        }
         break;
       case 'reschedule':
-        check(live.includes(String(row.state)));
+        check(!row.finalized && live.includes(String(row.state)));
         {
           const times = options();
           check(times.length);
@@ -165,6 +195,7 @@ export function previewGathering(
             choiceId: null,
             intention: null,
             votes: [],
+            unavailableVotes: [],
             attendees: [],
             reminderMinutes: null,
           });
@@ -184,9 +215,19 @@ export function previewGathering(
         throw new Error('未知的活动操作。');
     }
   } else if (action === 'intention') {
-    check(row.state === 'interest' && !row.directProposal && !row.ballotClosed);
-    row.intention = body.intention;
-    row.votes = body.intention === 'unavailable' ? [] : ids(body.optionIds);
+    check(row.state === 'interest' && !row.ballotClosed && !row.intention, '本轮投票已结束或已提交。');
+    const times = array(row.options);
+    check(times.length && Array.isArray(body.choices) && body.choices.length <= 8);
+    const seen = new Set<string>();
+    const available: string[] = [], unavailable: string[] = [];
+    for (const entry of array(body.choices)) {
+      const optionId = entry?.optionId;
+      check(typeof optionId === 'string' && typeof entry.available === 'boolean' &&
+        times.some((time) => time.id === optionId) && !seen.has(optionId), '候选时间无效或重复。');
+      seen.add(String(optionId));
+      (entry.available ? available : unavailable).push(String(optionId));
+    }
+    Object.assign(row, { intention: 'undecided', votes: available, unavailableVotes: unavailable });
   } else if (action === 'calendar') {
     if (body.enabled) {
       check(row.confirmed && option?.endsAt && live.includes(String(row.state)));

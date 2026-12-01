@@ -9,7 +9,7 @@ export function useTogether() {
 export function inside(href: Href): Href {
   const target = typeof href === 'string' ? { pathname: href } : href;
   if (
-    !/^\/(?:social$|playground\/with-friends$|gathering\/|collection\/|journal-entry\/|world(?:\/|$)|life\/(?:calendar|items|projects|project\/|memories|reminders|capsule-drafts))/.test(
+    !/^\/(?:social$|playground\/(?:with-friends|games)$|gathering\/|collection\/|journal-entry\/|world(?:\/|$)|life\/(?:calendar|items|projects|project\/|memories|reminders|capsule-drafts))/.test(
       target.pathname,
     )
   )
