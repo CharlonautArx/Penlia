@@ -2,6 +2,7 @@ name: Unia gathering v34 Android and PostgreSQL validation
 on:
   push:
     branches: [codex/unia-gatherings-v34-delivery]
+    paths-ignore: ['.github/workflows/diagnose.yml']
 permissions: {}
 jobs:
   server-review:
