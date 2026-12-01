@@ -1,0 +1,102 @@
+name: Deliver Unia offline splash and larger launcher icon
+on:
+  push:
+    branches: [codex/unia-splash-v33-delivery]
+permissions: {}
+jobs:
+  release:
+    if: github.repository == 'CharlonautArx/Penlia'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Publish the signed ARM64 APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=unia-splash-icon-preview-v33
+          digest=9944573b04d873e89e4364f178e5f70a85f674f5e84d02da66f555841f96ddb2
+          printf '%s  unia-arm64.apk\n' "$digest" | sha256sum --check
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target 8be4ba30fee9058914a098ca3e71c244191ddd53 \
+            --draft --prerelease --latest=false --title '原聊 Unia · 新启动图与桌面图标体验版' \
+            --notes 'Android ARM64，版本代码 33。定稿 Unia 启动图和放大后的桌面图标。沿用原包名及签名。' unia-arm64.apk
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets |
+            jq -e --arg digest "sha256:$digest" '(.assets|length)==1 and (.assets[0]|.name=="unia-arm64.apk" and .size==54910501 and .state=="uploaded" and .digest==$digest)'
+          gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+  android-review:
+    if: github.repository == 'CharlonautArx/Penlia'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '16111833'
+          packages: 'platform-tools build-tools;36.0.0'
+      - name: Prepare matching Android x86_64 apps using the two ARM packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 46280420938 -R "$GITHUB_REPOSITORY" -n penlili-x86_64 -D old
+          curl -fSsL https://github.com/CharlonautArx/Penlia/releases/download/unia-branding-preview-v32/unia-arm64.apk -o previous.apk
+          echo 'a61698d6762729817f24c19a000639593655a4bead294981b6ae14b705ca65c7  previous.apk' | sha256sum -c
+          /usr/bin/python3 prepare-review.py
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/review.keystore" -storepass android -keypass android \
+            -alias preview -keyalg RSA -keysize 2048 -validity 3 -dname 'CN=Emulator Test'
+          for edition in before after; do
+            "$tools/zipalign" -P 16 -f 4 "$edition-unsigned.apk" "$edition-aligned.apk"
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/review.keystore" --ks-pass pass:android --out "$edition.apk" "$edition-aligned.apk"
+            "$tools/aapt" dump badging "$edition.apk" | grep -Fx "native-code: 'x86_64'"
+          done
+      - name: Set up local emulator rendering
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle --timeout=15
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          sudo chmod u+rw /dev/kvm
+          opts=(-o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
+          if test -f /etc/apt/sources.list.d/ubuntu.sources; then
+            opts+=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          fi
+          sudo apt-get "${opts[@]}" update -qq
+          sudo apt-get "${opts[@]}" install -y --no-install-recommends python3-pil ffmpeg libpulse0 xvfb libgl1-mesa-dri libxcb-cursor0 libxkbcommon-x11-0
+          Xvfb :93 -screen 0 880x1440x24 -ac +extension GLX > /tmp/penlili-xvfb.log 2>&1 &
+          for attempt in $(seq 1 15); do
+            if test -S /tmp/.X11-unix/X93; then break; fi
+            sleep 1
+          done
+          test -S /tmp/.X11-unix/X93
+          echo 'DISPLAY=:93' >> "$GITHUB_ENV"
+          echo 'LIBGL_ALWAYS_SOFTWARE=1' >> "$GITHUB_ENV"
+          echo 'QT_QPA_PLATFORM=xcb' >> "$GITHUB_ENV"
+      - name: Run Penlili on Android
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          emulator-boot-timeout: 150
+          emulator-build: '16970787'
+          api-level: 35
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -gpu host -no-skin -skin 540x1200 -memory 3072 -cores 4 -feature -Vulkan -noaudio -no-boot-anim -no-snapshot
+          script: /usr/bin/python3 android-review.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: unia-offline-startup-and-launcher
+          path: evidence/
+          retention-days: 30
