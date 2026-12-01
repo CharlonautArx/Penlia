@@ -2,7 +2,6 @@ name: Unia gathering v34 Android and PostgreSQL validation
 on:
   push:
     branches: [codex/unia-gatherings-v34-delivery]
-    paths-ignore: ['.github/workflows/diagnose.yml']
 permissions: {}
 jobs:
   server-review:
@@ -26,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: codex/unia-gatherings-v34
+          ref: 2ed01ec84291e9f6f09c31c0a59aec4df97571f2
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -41,6 +40,11 @@ jobs:
           set -euo pipefail
           npm ci --prefix server --no-audit
           export PENLIA_EVIDENCE_KEY="$(node -p 'require("crypto").randomBytes(32).toString("base64url")')"
+          export EASEMOB_APP_KEY='local#preview'
+          export PENLIA_IM_CALLBACK_SECRET="$(node -p 'require("crypto").randomUUID()')"
+          export PENLIA_IM_CALLBACK_PATH_KEY="$(node -p 'require("crypto").randomUUID().replaceAll("-","")')"
+          export PENLIA_MODERATION_JOB_TOKEN="$(node -p 'require("crypto").randomUUID()')"
+          export PENLIA_LIFE_JOB_TOKEN="$(node -p 'require("crypto").randomUUID()')"
           export PENLIA_P0_VIDEO_FIXTURE="$RUNNER_TEMP/preview.mp4"
           ffmpeg -loglevel error -f lavfi -i color=c=white:s=32x32:d=0.2 -an -c:v libx264 -pix_fmt yuv420p "$PENLIA_P0_VIDEO_FIXTURE"
           PGUSER=postgres psql -d postgres -v ON_ERROR_STOP=1 -c 'CREATE ROLE penlia_app LOGIN'
@@ -50,14 +54,14 @@ jobs:
             PGUSER=postgres createdb "$PGDATABASE"
             PGUSER=postgres node server/migrate.mjs
             sed "s/penlia_dev/$PGDATABASE/g" server/deploy/runtime-grants.sql | PGUSER=postgres psql -v ON_ERROR_STOP=1
-            for grants in server/p{0,1,2,3}/grants.sql; do
+            for grants in server/p{0,1,2,3}/grants.sql server/deploy/*-grants.sql; do
+              if [[ "$grants" == server/deploy/runtime-grants.sql ]]; then continue; fi
               PGUSER=postgres psql -v ON_ERROR_STOP=1 -f "$grants"
             done
-            export PGUSER=penlia_app
-            if [[ $suite == server/p1/p1.test.mjs ]]; then
-              node --test --test-name-pattern='anonymous ballots' "$suite"
-            else
-              node --test "$suite"
+            awk '/^GRANT /' server/deploy/penlia-p1-followup-dms.sql | PGUSER=postgres psql -v ON_ERROR_STOP=1
+            if ! PGUSER=penlia_app node --test "$suite" | tee "$RUNNER_TEMP/server-test.log"; then
+              awk '/✖|expected|actual|API request failed/ {print "::error title=Integration test::"$0}' "$RUNNER_TEMP/server-test.log"
+              exit 1
             fi
             PGUSER=postgres dropdb "$PGDATABASE"
           done
@@ -152,7 +156,7 @@ jobs:
           tag=unia-gathering-preview-v34
           digest=7313f08d7d0fbfda72b61b91b157817c3cd7e6dbad40b15e310b73b05b3d9153
           printf '%s  unia-arm64.apk\n' "$digest" | sha256sum --check
-          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target 925960952b15765a08a0f100d419255a48d2c769 \
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target 2ed01ec84291e9f6f09c31c0a59aec4df97571f2 \
             --draft --prerelease --latest=false --title '原聊 Unia · 一键约局体验版 v34' \
             --notes 'ARM64 Android 体验版。包含匿名投票、最终时间确认及共享日历。本 APK 使用本机体验数据。' unia-arm64.apk
           gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets |

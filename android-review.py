@@ -2,7 +2,6 @@ import re
 import shlex
 import subprocess
 import time
-from datetime import datetime
 from pathlib import Path
 from xml.etree import ElementTree as XML
 
@@ -100,7 +99,7 @@ try:
     find('一键约局')
     shot('01-play-gathering-entrance')
     tap('一起')
-    find('日常生活')
+    scroll_to('日常生活')
     tap('小游戏',scroll=True)
     find('小游戏')
     shot('02-games')
@@ -114,6 +113,7 @@ try:
     find('活动名称')
     absent('吃饭')
     shot('04-create-gathering')
+    scroll_to('集合地点')
     tap('添加候选时间',scroll=True)
     scroll_to('预计时长（分钟，可稍后确定）')
     absent('见面地点')
@@ -150,6 +150,9 @@ except Exception:
     try:
         shot('failure')
         note(str(labels()))
+        import traceback
+        diagnostic = traceback.format_exc().splitlines()[-1] + ' | Visible: ' + str(labels())
+        print('::error title=Android test step failed::'+diagnostic.replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A')[:3400])
     except Exception:
         pass
     raise
