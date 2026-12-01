@@ -107,7 +107,7 @@ export default function FriendsScreen() {
         <View style={local.searchRow}>
           <IconButton label="添加好友" icon="add" onPress={openSheet} />
           <View style={styles.grow}>
-            <SearchField variant="neutral" label="搜索好友" placeholder="搜索好友的备注、昵称或朋聊号"
+            <SearchField variant="neutral" label="搜索好友" placeholder="搜索好友的备注、昵称或原聊号"
               value={filter} onChangeText={setFilter} />
           </View>
         </View>
@@ -156,12 +156,12 @@ export default function FriendsScreen() {
       {sheet && <Sheet title="添加好友" onClose={() => setSheet(false)}>
         {!!error && <Notice>{error}</Notice>}
         <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
-            {!isUiDemo && <><Button label="按朋聊号" variant={lookup==='handle'?'primary':'soft'} onPress={()=>{setLookup('handle');setUsername('');setResult(undefined);}} />
+            {!isUiDemo && <><Button label="按原聊号" variant={lookup==='handle'?'primary':'soft'} onPress={()=>{setLookup('handle');setUsername('');setResult(undefined);}} />
             <Button label="按手机号" variant={lookup==='phone'?'primary':'soft'} onPress={()=>{setLookup('phone');setUsername('');setResult(undefined);}} /></>}
             <Button label="扫码添加" icon="scan-outline" variant="soft" onPress={() => { setSheet(false); setScan(true); }} />
             <Button label="我的二维码" icon="qr-code-outline" variant="soft" onPress={() => { setSheet(false); router.push('/my-qr'); }} />
           </View>
-          <SearchField label={lookup==='phone'?'好友手机号':'好友账号'} placeholder={lookup==='phone'?'输入完整手机号':'输入完整朋聊号'} value={username}
+          <SearchField label={lookup==='phone'?'好友手机号':'好友账号'} placeholder={lookup==='phone'?'输入完整手机号':'输入完整原聊号'} value={username}
             autoCapitalize="none" autoCorrect={false} editable={!busy} maxLength={24}
             onChangeText={(value) => { setUsername(value); setResult(undefined); }}
             onSubmitEditing={() => { if (!busy && username.trim()) search(); }} returnKeyType="search" />

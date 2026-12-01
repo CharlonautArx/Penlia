@@ -102,10 +102,10 @@ function DemoSessionProvider({ children }: { children: ReactNode }) {
       if (region !== undefined && (!importRegion || user.region == null)) user.region = region.trim();
       if (username !== undefined && normalizeHandle(username) !== user.username) {
         const handle = normalizeHandle(username);
-        if (!handlePattern.test(handle)) throw new Error('朋聊号须为 3–24 位字母、数字或下划线。');
+        if (!handlePattern.test(handle)) throw new Error('原聊号须为 3–24 位字母、数字或下划线。');
         if (user.nextHandleChangeAt && Date.parse(user.nextHandleChangeAt) > Date.now())
-          throw new Error('上次修改满一年后才能更换朋聊号。');
-        if (demoPeople.some((person) => person.username === handle)) throw new Error('该朋聊号已被使用。');
+          throw new Error('上次修改满一年后才能更换原聊号。');
+        if (demoPeople.some((person) => person.username === handle)) throw new Error('该原聊号已被使用。');
         user.username = handle;
         user.nextHandleChangeAt = nextHandleChange(new Date());
       }

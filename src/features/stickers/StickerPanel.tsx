@@ -16,7 +16,7 @@ export function StickerPanel({ draft, limit, onSelect, disabled }: {
   return <>
     {encoded !== draft && <View style={local.preview}><StickerText text={encoded} compact /></View>}
     {encoded.length + makeStickerToken(officialPackId, officialStickers[0].id).length > limit && <Text style={styles.small}>这条消息快满了，可以先发送。</Text>}
-    <View accessibilityLabel="朋聊官方表情" onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
+    <View accessibilityLabel="原聊官方表情" onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
     style={local.grid}>
     {officialStickers.map((sticker) => <Pressable key={sticker.id} accessibilityRole="button"
       accessibilityLabel={sticker.label} disabled={disabled || encoded.length + makeStickerToken(officialPackId, sticker.id).length > limit} onPress={() => onSelect(sticker)}

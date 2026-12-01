@@ -52,7 +52,7 @@ export function ShareInvitation({ id, title, close }: { id: string; title: strin
         context.drawImage(image, 0, 0, 600, 760);
         const a = document.createElement('a');
         a.href = canvas.toDataURL('image/png');
-        a.download = '朋聊邀请.png';
+        a.download = '原聊邀请.png';
         a.click();
       } finally {
         URL.revokeObjectURL(url);
@@ -62,7 +62,7 @@ export function ShareInvitation({ id, title, close }: { id: string; title: strin
         (Platform.OS === 'ios' || Number(Platform.Version) < 29) &&
         !(await requestPermissionsAsync(true)).granted
       )
-        throw new Error('请允许朋聊保存这张邀请卡。');
+        throw new Error('请允许原聊保存这张邀请卡。');
       const data = await new Promise<string>((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error('导出超时，请重试。')), 8000);
         svg.current?.toDataURL(
@@ -100,7 +100,7 @@ export function ShareInvitation({ id, title, close }: { id: string; title: strin
           </Defs>
           <Rect width="300" height="380" rx="22" fill="url(#card)" />
           <Label x="23" y="42" fontSize="15" fill="#172B2C">
-            朋聊 · 一起
+            原聊 · 一起
           </Label>
           {lines.map((line, i) => (
             <Label key={i} x="23" y={344 - (lines.length - 1 - i) * 26} fill="#FFFFFF" fontSize="19">

@@ -11,13 +11,13 @@ export function WelcomeIdentity({ compact = false }: { compact?: boolean }) {
   return <View style={local.identity}>
     <View style={local.wordmark}>
       <BrandMark size={35} />
-      <Text style={local.brandName}>朋聊 <Text style={styles.muted}>Penlia</Text></Text>
+      <Text style={local.brandName}>原聊 <Text style={styles.muted}>Unia</Text></Text>
     </View>
     {!compact && <View style={local.brandStory}>
       <GlassLayer tone="feature" roundness={radius.surface} />
       <View style={local.copy}>
         <OrbFace size={37} expression="curious" />
-        <Text style={local.promise}>工作留给微信，{ '\n' }生活交给朋聊。</Text>
+        <Text style={local.promise}>工作留给微信，{ '\n' }生活交给原聊。</Text>
       </View>
       <Image source={hero} style={local.image} accessible={false} />
     </View>}

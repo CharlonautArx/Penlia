@@ -9,7 +9,7 @@ export const scopes: Record<Audience, string> = {
   selected: '指定好友',
 };
 
-export const momentShareCaption = '看我在朋聊分享的动态';
+export const momentShareCaption = '看我在原聊分享的动态';
 export const momentSharePath = '/life/moment/';
 
 export type MomentVisibility = 'self' | 'friends' | 'partial';

@@ -35,11 +35,11 @@ export async function editProfile(id, body) {
     }
     if (Object.hasOwn(body, 'username')) {
       const handle = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
-      if (!/^[a-z0-9_]{3,24}$/.test(handle)) throw new HttpError(400, '朋聊号须为 3–24 位字母、数字或下划线。');
+      if (!/^[a-z0-9_]{3,24}$/.test(handle)) throw new HttpError(400, '原聊号须为 3–24 位字母、数字或下划线。');
       if (handle !== user.username) {
         if (user.nextHandleChangeAt && user.nextHandleChangeAt > user.now)
-          throw new HttpError(409, '上次修改满一年后才能更换朋聊号。');
-        if (!await handleAvailable(db, handle, id)) throw new HttpError(409, '该朋聊号已被使用。');
+          throw new HttpError(409, '上次修改满一年后才能更换原聊号。');
+        if (!await handleAvailable(db, handle, id)) throw new HttpError(409, '该原聊号已被使用。');
         assign('profile_handle', handle);
         patch.push('handle_updated_at=clock_timestamp()');
       }

@@ -29,7 +29,7 @@ export function AudienceSheet({ title = '谁可以看', initial, friends, onSave
     </View>
     {specific && <>
       <Text style={styles.strong}>{chosen.mode === 'allow' ? '选择可以看的好友' : '选择看不到的好友'}</Text>
-      {friends.length > 12 && <SearchField label="筛选好友" value={query} onChangeText={setQuery} placeholder="昵称或朋聊号" />}
+      {friends.length > 12 && <SearchField label="筛选好友" value={query} onChangeText={setQuery} placeholder="昵称或原聊号" />}
       {shown.length === 0 && <Text style={styles.muted}>{term ? '没有匹配的好友。' : '当前没有可以选择的好友。'}</Text>}
       <View style={local.options}>
         {shown.map((friend) => <Choice key={friend.userId} label={friend.name} picked={chosen.ids.includes(friend.userId)}

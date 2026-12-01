@@ -31,7 +31,7 @@ export function QRImage({ value }: { value: string }) {
   return (
     <View
       accessible
-      accessibilityLabel="朋聊二维码"
+      accessibilityLabel="原聊二维码"
       style={{ width: (size + 8) * pixel, alignSelf: 'center', padding: 4 * pixel, backgroundColor: '#FFFFFF' }}
     >
       {rows.map((row, y) => (
@@ -94,7 +94,7 @@ export function ScanCode({
     const prefix = 'penlia:' + mode + ':';
     const value = raw.trim();
     if (!value.startsWith(prefix) || !/^[A-Za-z0-9_-]{32}$/.test(value.slice(prefix.length))) {
-      setError('这不是当前可用的朋聊二维码。');
+      setError('这不是当前可用的原聊二维码。');
       return;
     }
     consumed.current = true;

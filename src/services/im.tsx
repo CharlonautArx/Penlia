@@ -39,7 +39,7 @@ function initialize() {
       }));
       return { sdk, client };
     } catch {
-      throw new Error('无法初始化环信。请检查 App Key，并确认已安装朋聊开发构建。');
+      throw new Error('无法初始化环信。请检查 App Key，并确认已安装原聊开发构建。');
     }
   })().catch((error) => {
     initialized = undefined;

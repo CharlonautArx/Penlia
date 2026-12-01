@@ -1,6 +1,6 @@
-# 朋聊 Penlia
+# 原聊 Unia
 
-朋聊是用 React Native、Expo SDK 58、TypeScript 和 Expo Router 开发的 Android 与 iOS 应用。首次打开可用账号和密码注册或登录。
+原聊是用 React Native、Expo SDK 58、TypeScript 和 Expo Router 开发的 Android 与 iOS 应用。首次打开可用账号和密码注册或登录。
 
 | 页面 | 功能 |
 | --- | --- |
@@ -43,7 +43,7 @@ Expo SDK 58 对应 React Native 0.88 和 React 19.3。仓库将环信原生 SDK 
    ```
 
 3. 首次构建时，如果这个应用标识从未发布过，可以按提示让 EAS 创建并管理 Android 签名密钥。后续版本应复用同一把签名密钥，才能覆盖安装。EAS 关联会将该项目的 ID 写入应用配置。可以把应用配置中新增的项目 ID 提交回仓库，签名密钥和帐号凭据应留在官方流程中。 [Android 签名凭据](https://docs.expo.dev/app-signing/app-credentials/)
-4. 构建成功后，用 Android 手机或平板打开 EAS 的构建详情链接，下载并打开 `.apk`。如果系统提示，请允许当前浏览器或文件管理器安装这个 APK。安装后从系统桌面打开「朋聊」，无需 Expo Go。 [安装 APK](https://docs.expo.dev/build-reference/apk/)
+4. 构建成功后，用 Android 手机或平板打开 EAS 的构建详情链接，下载并打开 `.apk`。如果系统提示，请允许当前浏览器或文件管理器安装这个 APK。安装后从系统桌面打开「原聊」，无需 Expo Go。 [安装 APK](https://docs.expo.dev/build-reference/apk/)
 
 `preview` 使用 EAS 内部分发，`android.buildType` 为 `apk`。如需限制谁能打开下载链接，可在 EAS 项目设置中关闭未登录访问，再按需分享。iOS 使用 Apple 签名，实体设备内测可走 EAS 内部分发（登记设备）或 TestFlight，需要相应的 Apple Developer 帐号和权限。 [EAS 内部分发](https://docs.expo.dev/build/internal-distribution/)
 

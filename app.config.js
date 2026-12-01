@@ -4,11 +4,11 @@ const { validatePublicConfig } = require('./tooling/public-config.cjs');
 module.exports = ({ config: base }) => {
   validatePublicConfig(process.env);
   const config = { ...base, backgroundColor: light.backdrop, plugins: [...base.plugins,
-    ['expo-media-library', { photosPermission: false, savePhotosPermission: '允许朋聊将二维码图片保存到相册。', granularPermissions: [] }],
+    ['expo-media-library', { photosPermission: false, savePhotosPermission: '允许原聊将二维码图片保存到相册。', granularPermissions: [] }],
   ] };
   if (process.env.EXPO_PUBLIC_PENLIA_UI_DEMO !== '1') {
     return { ...config, plugins: [...config.plugins, ['expo-camera', {
-      cameraPermission: '允许朋聊扫描好友或群邀请二维码。', microphonePermission: '允许朋聊在按住聊天输入框时录制语音消息。', recordAudioAndroid: true,
+      cameraPermission: '允许原聊扫描好友或群邀请二维码。', microphonePermission: '允许原聊在按住聊天输入框时录制语音消息。', recordAudioAndroid: true,
     }]] };
   }
   if (process.env.EAS_BUILD_PROFILE && process.env.EAS_BUILD_PROFILE !== 'ui-demo') {
@@ -27,12 +27,11 @@ module.exports = ({ config: base }) => {
     : liquidGlass ? 'app.penlia.mobile.liquidglass.targeted' : 'app.penlia.mobile.preview';
   return {
     ...config,
-    ...(penlili && { name: '朋聊 · Penlili' }),
     version: penlili ? '0.1.17' : liquidGlass ? '0.1.16' : '0.1.11',
     scheme: penlili ? 'penlia-penlili' : liquidGlass ? 'penlia-liquid-targeted' : 'penlia-preview',
     platforms: ['android', 'ios', 'web'],
     plugins: [...plugins, './plugins/with-penlia-call-pip', ['expo-camera', { cameraPermission, microphonePermission, barcodeScannerEnabled: true }]],
-    android: { ...config.android, package: packageId, versionCode: penlili ? 29 : liquidGlass ? 28 : 23, ...(liquidGlass && { allowBackup: false }) },
+    android: { ...config.android, package: packageId, versionCode: penlili ? 32 : liquidGlass ? 28 : 23, ...(liquidGlass && { allowBackup: false }) },
     ios: { ...config.ios, bundleIdentifier: packageId },
   };
 };

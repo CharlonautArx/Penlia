@@ -35,7 +35,7 @@ function LegacyAuth({ onDemoPhone }: { onDemoPhone?: () => void }) {
   async function submit() {
     if (enterDemo || busy) return;
     if (!/^[a-z0-9_]{3,24}$/i.test(username.trim())) {
-      setError('朋聊号须为 3–24 位字母、数字或下划线。');
+      setError('原聊号须为 3–24 位字母、数字或下划线。');
       return;
     }
     if (register && (!name.trim() || password.length < 10)) {
@@ -58,7 +58,7 @@ function LegacyAuth({ onDemoPhone }: { onDemoPhone?: () => void }) {
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={local.column}>
         <WelcomeIdentity compact={register} />
         <View style={local.heading}>
-          <Text accessibilityRole="header" style={local.title}>{register ? '创建朋聊账号' : '登录朋聊'}</Text>
+          <Text accessibilityRole="header" style={local.title}>{register ? '创建原聊账号' : '登录原聊'}</Text>
           <Pressable accessibilityRole="button" onPress={() => { setRegister(!register); setError(''); setShowPassword(false); }}
             disabled={busy} style={local.link}><Text style={local.linkText}>{register ? '去登录' : '注册账号'}</Text></Pressable>
         </View>
@@ -66,11 +66,11 @@ function LegacyAuth({ onDemoPhone }: { onDemoPhone?: () => void }) {
           <Notice action="重试" onAction={() => void restore()}>{restoreError}</Notice>
         ) : <>
           <View style={local.fields}>
-            <Text style={styles.strong}>朋聊号</Text>
+            <Text style={styles.strong}>原聊号</Text>
             <View style={local.field}>
               {isLiquidGlass && <DepthGlass level="medium" roundness={radius.control} />}
               <Icon name="person-outline" size={18} color={colors.quiet} />
-              <TextInput accessibilityLabel="朋聊号" placeholder="字母、数字或下划线" placeholderTextColor={colors.quiet}
+              <TextInput accessibilityLabel="原聊号" placeholder="字母、数字或下划线" placeholderTextColor={colors.quiet}
                 autoCapitalize="none" autoCorrect={false} autoComplete="username" value={username} onChangeText={setUsername}
                 maxLength={24} editable={!enterDemo && !busy} style={local.input} />
             </View>

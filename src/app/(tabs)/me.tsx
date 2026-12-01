@@ -49,7 +49,7 @@ export default function MeScreen() {
           <Avatar userId={user.id} name={user.name} source={demoPortrait(demoAvatarKey ?? user.username)} size={68} />
           <View style={styles.grow}>
             <Text style={local.name}>{user.name}</Text>
-            <Text style={styles.muted}>朋聊号 {formatHandle(user.username)}</Text>
+            <Text style={styles.muted}>原聊号 {formatHandle(user.username)}</Text>
           </View>
         </View>
       </View>
@@ -99,7 +99,7 @@ export default function MeScreen() {
         <Text style={styles.small}>当前外观 · {scheme === 'dark' ? '深色' : '浅色'}</Text>
         {!!error && <Notice>{error}</Notice>}
       </>}
-      {sheet === '通用设置' && <ListRow title="朋聊" detail={Constants.expoConfig?.version} left={<Tile icon="chatbubbles-outline" />} />}
+      {sheet === '通用设置' && <ListRow title="原聊" detail={Constants.expoConfig?.version} left={<Tile icon="chatbubbles-outline" />} />}
     </Sheet>}
   </Screen>;
 }

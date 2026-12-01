@@ -246,7 +246,7 @@ export function createPhoneAuth({ pool, secret, captcha, sms, limits: overrides,
     const name = typeof input.name === 'string' ? input.name.trim() : '';
     const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
     if (!/^[a-z0-9_]{3,24}$/.test(username) || !name || Array.from(name).length > 16 || name.includes('\0')) {
-      throw new PhoneError(400, '请检查昵称和专属朋聊号。');
+      throw new PhoneError(400, '请检查昵称和专属原聊号。');
     }
     if (typeof input.onboardingToken !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(input.onboardingToken)) throw invalidCode();
     return failed(await atomic(async (db, now) => {
@@ -261,10 +261,10 @@ export function createPhoneAuth({ pool, secret, captcha, sms, limits: overrides,
       if (identity.rowCount) return new PhoneError(409, '请重新验证手机号后登录。');
       // This random, unguessable legacy slot has no user-known password.
       const passwordSlot = randomBytes(16).toString('hex') + ':' + randomBytes(64).toString('hex');
-      if (!await handleAvailable(db, username)) return new PhoneError(409, '这个朋聊号已被使用。');
+      if (!await handleAvailable(db, username)) return new PhoneError(409, '这个原聊号已被使用。');
       const { rows: [user] } = await db.query(`INSERT INTO users(username, password_hash, name) VALUES ($1, $2, $3)
         ON CONFLICT (username) DO NOTHING RETURNING ${publicFields}`, [username, passwordSlot, name]);
-      if (!user) return new PhoneError(409, '这个朋聊号已被使用。');
+      if (!user) return new PhoneError(409, '这个原聊号已被使用。');
       await db.query('INSERT INTO phone_identities(phone_key, user_id, verified_at) VALUES ($1, $2, $3)',
         [ctx.phoneKey, user.id, new Date(now)]);
       await invalidateOnboarding(db, ctx, now);

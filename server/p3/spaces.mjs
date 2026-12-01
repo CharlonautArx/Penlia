@@ -91,8 +91,9 @@ export async function createSpace(user, body) {
     );
     if (count.n >= 100) throw invalid('空间数量已达上限。');
     const { rows: [space] } = await db.query(
-      'INSERT INTO p3_spaces(owner_id,client_id,kind,title,event_day) VALUES($1,$2,$3,$4,$5) RETURNING id',
-      [user,client,kind,title,day],
+      `INSERT INTO p3_spaces(owner_id,client_id,kind,title,event_day,pet_name)
+      VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [user,client,kind,title,day,kind === 'world' ? 'Ulu' : '小光'],
     );
     await addInvites(db,{ ...space,kind,ownerId:user },ids);
     return space;

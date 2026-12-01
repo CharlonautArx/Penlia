@@ -13,6 +13,8 @@ export type Pet = {
 export type PetDocument = Record<string, Pet>;
 export type PetChatEvent = { id: string; timestamp: number; mine: boolean };
 
+export const defaultPetName = 'Ulu';
+
 export const emptyPet = (): Pet => ({ energy: 0, vitality: 0, seen: [] });
 
 export function proposeName(pet: Pet, name: string, at: number) {

@@ -1,4 +1,4 @@
-# 朋聊 P3 开发与验收
+# 原聊 P3 开发与验收
 
 P3 开发分支为 `codex/penlia-p3-world`，起点为已验收的 P2 提交 `f55fcc9`。范围为功能 23 和 25。第 24 项「玩乐号」继续暂缓。最终配置按 [全阶段联调与上线清单](../FINAL_INTEGRATION_CHECKLIST.md) 等待授权。
 

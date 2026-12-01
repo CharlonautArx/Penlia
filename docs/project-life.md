@@ -1,4 +1,4 @@
-# PROJECT LIFE · 朋聊产品设计与验收
+# PROJECT LIFE · 原聊产品设计与验收
 
 基线为已验收的 `codex/penlia-p3-world` 提交 `bde5ee9`。重构分支为 `codex/penlia-ui-redesign`。保留 Expo SDK 58、React Native 0.88、Expo Router 及现有原生图标、选择器与媒体组件。
 
@@ -6,7 +6,7 @@
 
 - **路由**。原应用有聊天、好友、玩乐、动态、我的五个一级路由。聊天分环信私聊和自有 HTTP 群聊。动态有服务端私密动态与本机空间。P1 约局、关系保护、共创和日记，P2 日程、旅行、收藏、地图、回忆、胶囊和生活状态，P3 接力和共同世界各有真实路由。保留五栏与 URL，玩乐默认展开「一起生活」。
 - **主要问题**。首屏把多种动作并列为高亮按钮，群聊使用卡片替代气泡，私聊一排控件挤占输入空间，动态图片均固定高度，个人资料和平级设置区界线不清。浅色覆盖曾是 Web 的默认行为，Android 已有动态资源但外观入口只显示说明。先修通信层和通用组件，再按内容类型处理生活页面。
-- **保留品牌**。品牌渐变端点 `#FF768D`、`#AEFFF8` 与过渡色 `#EAC8D5`、现有图标、玩乐 Glint、`OrbFace` 圆球、眼睛和眨眼逻辑均保留。仓库里找到的是组件及此前运行截图，未找到当时 Grok 原始参考图文件。欢迎区使用现有朋聊素材和静态宠物，避免增加循环动画。
+- **保留品牌**。品牌渐变端点 `#FF768D`、`#AEFFF8` 与过渡色 `#EAC8D5`、现有图标、玩乐 Glint、`OrbFace` 圆球、眼睛和眨眼逻辑均保留。仓库里找到的是组件及此前运行截图，未找到当时 Grok 原始参考图文件。欢迎区使用现有原聊素材和静态宠物，避免增加循环动画。
 - **权限与产品边界**。好友确认、群邀请同意、手机号查询开关、原作者独立授权、忙闲参考、共同世界和媒体撤权均继续使用原权限。受保护的分享只复制打开链接，并可把链接放进聊天草稿。保留既有演示隔离；短信、环信、RTC、厂商服务继续按实际配置显示。后台、数据库和迁移不在本轮改造范围。
 
 ## 竞品研究与采用规则
@@ -15,12 +15,12 @@
 | --- | --- |
 | 微信 iOS 媒体界面改版报道 | 聊天里保留高频的选图入口及选择后确认流程，把低频动作收进菜单。 [IT之家微信 8.0.79](https://www.ithome.com/1/008/902.htm) |
 | QQ 鸿蒙简洁模式报道 | 把亲切感留在头像、资料、短状态和宠物；消息与设置把内容排在装饰前面。 [IT之家 QQ 简洁模式](https://www.ithome.com/1/022/274.htm) |
-| Instagram 和 Direct | Meta 公布的 Direct 面向亲友聊天，在部分地区测试，并在收件箱和会话内提供轻量表达。朋聊采用亲友优先以及不打断聊天的表达位置；影像先显示内容，作者、时间和已有互动保持易找。 [Direct 公告](https://about.fb.com/news/2026/11/introducing-direct-an-app-just-for-messaging/) · [Instagram DM](https://about.fb.com/news/2024/11/new-ways-to-connect-through-dms/) |
-| WhatsApp | 会话和资料可以有不同的个性密度，预览工具保留明确的返回。iOS 材质报道只作为层级研究，朋聊采用实色半透明遮罩与轻量片层。 [WhatsApp 会话主题](https://blog.whatsapp.com/chat-themes-to-reflect-your-style) · [WABetaInfo iOS 界面报道](https://wabetainfo.com/whatsapp-launches-more-liquid-glass-updates-on-ios/) |
-| Telegram Android 2026 | 关注聊天、列表与导航的连续性及快速进入入口。朋聊保留原信息架构，用细分隔、短标题、紧凑会话行和一致的焦点反馈。 [Telegram Android 重设计](https://telegram.org/blog/crafting-android-design-and-more) |
+| Instagram 和 Direct | Meta 公布的 Direct 面向亲友聊天，在部分地区测试，并在收件箱和会话内提供轻量表达。原聊采用亲友优先以及不打断聊天的表达位置；影像先显示内容，作者、时间和已有互动保持易找。 [Direct 公告](https://about.fb.com/news/2026/11/introducing-direct-an-app-just-for-messaging/) · [Instagram DM](https://about.fb.com/news/2024/11/new-ways-to-connect-through-dms/) |
+| WhatsApp | 会话和资料可以有不同的个性密度，预览工具保留明确的返回。iOS 材质报道只作为层级研究，原聊采用实色半透明遮罩与轻量片层。 [WhatsApp 会话主题](https://blog.whatsapp.com/chat-themes-to-reflect-your-style) · [WABetaInfo iOS 界面报道](https://wabetainfo.com/whatsapp-launches-more-liquid-glass-updates-on-ios/) |
+| Telegram Android 2026 | 关注聊天、列表与导航的连续性及快速进入入口。原聊保留原信息架构，用细分隔、短标题、紧凑会话行和一致的焦点反馈。 [Telegram Android 重设计](https://telegram.org/blog/crafting-android-design-and-more) |
 | Apple HIG 与 Material 3 Expressive | 系统字体、语义配色、动态效果设置、足够大的交互热区。视觉层级靠正文比例、清晰对比和留白，动画服务于切换和反馈。 [Apple Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility) · [Google 研究](https://design.google/library/expressive-material-design-google-research/) |
 
-研究使用公开资料。UI 使用项目原有资产、原有图标库和朋聊自己的母色与语义 Token。
+研究使用公开资料。UI 使用项目原有资产、原有图标库和原聊自己的母色与语义 Token。
 
 ## 设计系统
 
@@ -55,7 +55,7 @@
 | `/world`、`/world/[id]` | 调整入口、空间场景、纪念物及瞬间接力排版。 |
 | `/groups`、`/contributions`、`/boundary`、`/review/[id]`、`/life/projects`、`/life/capsule-drafts`、`/life/status`、`/life/reminders`、`/world/own`、`/space/*`、`/playground/*`、`/pet/[id]` | 使用新版公共主题和组件。子页面原有业务表单与内容结构沿用，并未逐页重排或验收。 |
 
-动态分享链接在登录恢复后可进入对应路由。聊天仅识别朋聊动态链接格式，打开时仍用现有详情接口确认当前用户权限。常规文本继续按原消息类型显示。
+动态分享链接在登录恢复后可进入对应路由。聊天仅识别原聊动态链接格式，打开时仍用现有详情接口确认当前用户权限。常规文本继续按原消息类型显示。
 
 ## 运行验收
 
@@ -83,7 +83,7 @@
 
 | 元素 | 保护的属性与交互 |
 | --- | --- |
-| 品牌与主题 | 保留「朋聊／Penlia」及「工作留给微信，生活交给朋聊」的产品定位。品牌材质由 `#FF768D` 经 `#EAC8D5` 到 `#AEFFF8`，保留顺序、角色和现有浅色／深色配置。标志、五栏图标、宠物及其动画保留现状。 |
+| 品牌与主题 | 保留「原聊／Penlia」及「工作留给微信，生活交给原聊」的产品定位。品牌材质由 `#FF768D` 经 `#EAC8D5` 到 `#AEFFF8`，保留顺序、角色和现有浅色／深色配置。标志、五栏图标、宠物及其动画保留现状。 |
 | 个人空间顶部 | 沉浸封面、顶部大头像、用户名和简介保持现状。左侧返回、右侧更多和编辑仅呈现半透明玻璃图标，无圆底、圆形描边及圆形容器。保留位置、图标动作、无形热区和读屏标签。 |
 | 主导航与「一起」 | 保留「聊天／好友／玩乐／动态／我的」的名称、顺序、路由与选中态。保留玩乐顶部「一起」的入口、原有局部玻璃配色及动画。 |
 | 去处卡片与详情 | 保留首张重点推荐大图、紧凑横向列表卡、既有筛选与推荐排序。「示例推荐」「赞助样式示例」原样保留。收藏、聚会提议、单选／多选好友和群聊、合作跳转条件沿用现有规则。聊天中的去处分享卡片仍直接呈现。 |
@@ -102,7 +102,7 @@
 | 动态、发布动态 | 信息流已使用明确的作者、时间和媒体结构。试点只调整发布与编辑使用的表单，正文与媒体共用画布，地点与可见范围同组但各自独立可操作。 |
 | 我的、隐私 | 个人资料及设置已按任务分组。留作后续设置类试点，沿用当前页面。 |
 
-采用 **Oura** 的摄影与留白、弱化阴影和“标题表达气质，正文承载事实”的层级。采用 **Airbnb** 参考中的照片优先、地点信息节奏与详情操作常驻。研究过 **Apple** 的节制材质与 **Wise** 的表单层级，延续已有朋聊玻璃和系统汉字字体。字体、素材、配色和图标沿用朋聊资产。
+采用 **Oura** 的摄影与留白、弱化阴影和“标题表达气质，正文承载事实”的层级。采用 **Airbnb** 参考中的照片优先、地点信息节奏与详情操作常驻。研究过 **Apple** 的节制材质与 **Wise** 的表单层级，延续已有原聊玻璃和系统汉字字体。字体、素材、配色和图标沿用原聊资产。
 
 - 字体按 32/39 详情标题、24/32 区块导标题、18/26 小标题、16/26 长文和 14/21 说明建立层级。正文和输入采用常规字重。所有字号继续由现有字号设置缩放，文字可自然换行。
 - 区块、照片、输入和列表使用现有 8／12／16／20／24 dp 间距。轮廓用细分隔或表面色，保留相片的比例。地点标题及照片、来源标签、正文共享同一阅读轴线。

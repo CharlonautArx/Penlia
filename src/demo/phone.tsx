@@ -79,7 +79,7 @@ export function PhonePreview({ onLegacy, onEnter }: {
     const clean = username.trim().toLowerCase();
     if (!/^[a-z0-9_]{3,24}$/.test(clean) || !name.trim()) return;
     if (['qinghe', 'xiaoman', 'azhu', 'linlu', 'shenyan', 'chenmo', 'taoxi', 'beiyang', 'yucheng', 'xiaohe', 'taozi', 'zhouzhou'].includes(clean)) {
-      setError('这个朋聊号已被使用。');
+      setError('这个原聊号已被使用。');
       return;
     }
     if (profileBusy) return;
@@ -96,8 +96,8 @@ export function PhonePreview({ onLegacy, onEnter }: {
         {onboarding ? <>
           <View style={local.intro}>
             <Text style={local.caption}>验证完成</Text>
-            <Text accessibilityRole="header" style={local.title}>创建专属朋聊号</Text>
-            <Text style={styles.muted}>好友通过朋聊号找到你。手机号仅用于认证。</Text>
+            <Text accessibilityRole="header" style={local.title}>创建专属原聊号</Text>
+            <Text style={styles.muted}>好友通过原聊号找到你。手机号仅用于认证。</Text>
           </View>
           <View style={local.avatars}>
             {avatarOptions.map(({ name: option, username: key }) => <Pressable key={key} accessibilityRole="button"
@@ -111,12 +111,12 @@ export function PhonePreview({ onLegacy, onEnter }: {
           <Text style={styles.strong}>昵称</Text>
           <TextInput accessibilityLabel="设置昵称" placeholder="朋友会怎么称呼你？" placeholderTextColor={colors.quiet}
             maxLength={16} value={name} onChangeText={setName} style={styles.input} />
-          <Text style={styles.strong}>专属朋聊号</Text>
-          <TextInput accessibilityLabel="专属朋聊号" placeholder="3–24 位字母、数字或下划线" placeholderTextColor={colors.quiet}
+          <Text style={styles.strong}>专属原聊号</Text>
+          <TextInput accessibilityLabel="专属原聊号" placeholder="3–24 位字母、数字或下划线" placeholderTextColor={colors.quiet}
             maxLength={24} value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} style={styles.input} />
           {!!error && <Notice>{error}</Notice>}
-          <Button label="完成并进入朋聊" variant="gradient" disabled={profileBusy || !name.trim() || !/^[a-z0-9_]{3,24}$/i.test(username.trim())} onPress={() => void complete()} />
-          <Text style={styles.small}>昵称、头像和朋聊号仅保存在本机。</Text>
+          <Button label="完成并进入原聊" variant="gradient" disabled={profileBusy || !name.trim() || !/^[a-z0-9_]{3,24}$/i.test(username.trim())} onPress={() => void complete()} />
+          <Text style={styles.small}>昵称、头像和原聊号仅保存在本机。</Text>
         </> : <>
           <View style={local.intro}>
             <View style={styles.row}>
@@ -152,7 +152,7 @@ export function PhonePreview({ onLegacy, onEnter }: {
             <View style={local.exampleRow}>
               <Button label="填入测试号码" variant="soft" onPress={() => updatePhone(register ? examples.onboarding : examples.existing)} />
             </View>
-            <Button label="朋聊号密码登录" variant="quiet" onPress={onLegacy} />
+            <Button label="原聊号密码登录" variant="quiet" onPress={onLegacy} />
           </View>
         </>}
       </ScrollView>

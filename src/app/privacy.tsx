@@ -122,7 +122,7 @@ export default function PrivacyScreen() {
         <>
           <SettingGroup title="社交权限">
             {toggle(
-              '允许通过朋聊号或二维码添加我',
+              '允许通过原聊号或二维码添加我',
               settings.addPolicy === 'anyone',
               (value) => void run(() => save({ addPolicy: value ? 'anyone' : 'none' })),
             )}
@@ -387,7 +387,7 @@ export default function PrivacyScreen() {
                       link.download = 'penlia-data.json';
                       link.click();
                       setTimeout(() => URL.revokeObjectURL(uri), 1000);
-                    } else await Share.share({ title: '朋聊个人数据', message: data });
+                    } else await Share.share({ title: '原聊个人数据', message: data });
                     setNotice('导出内容已准备。请自行保管。');
                   })
                 }

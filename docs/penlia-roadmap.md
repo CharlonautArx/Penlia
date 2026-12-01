@@ -1,4 +1,4 @@
-# 朋聊分阶段开发进度
+# 原聊分阶段开发进度
 
 基线为远端 `codex/penlia-media-and-calls` 的 `905ca84`。P0 使用 `codex/penlia-p0-privacy`。每阶段交付并停在人工验收节点。功能编号 24 跳过。
 

@@ -23,7 +23,7 @@ function AppNavigation() {
   const { reduced } = useAppearance();
 
   if (loading && !session) {
-    return <Screen title="朋聊"><LoadingSkeleton label="正在恢复登录" /></Screen>;
+    return <Screen title="原聊"><LoadingSkeleton label="正在恢复登录" /></Screen>;
   }
 
   return (

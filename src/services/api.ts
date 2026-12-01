@@ -29,7 +29,7 @@ export function apiOrigin() {
   // React Native's URL polyfill accepts several malformed strings.
   const validBase = base && /^https?:\/\/[^/?#@\s\\]+(?:\/[^?#\s\\]*)?$/.test(base);
   if (!validBase || (!base.startsWith('https://') && !__DEV__) || !new URL(base).hostname) {
-    throw new Error('请配置朋聊服务地址。');
+    throw new Error('请配置原聊服务地址。');
   }
   return base;
 }
@@ -56,14 +56,14 @@ export async function api<T>(path: string, { token, method = 'GET', body }: {
     result = await response.json().catch(() => null);
     if (controller.signal.aborted) throw new Error('请求超时。');
   } catch {
-    throw new Error('无法连接朋聊服务，请检查网络后重试。');
+    throw new Error('无法连接原聊服务，请检查网络后重试。');
   } finally {
     clearTimeout(timeout);
   }
   if (!response.ok) {
-    throw new ApiError(response.status, typeof result?.error === 'string' ? result.error : '朋聊服务暂时不可用。');
+    throw new ApiError(response.status, typeof result?.error === 'string' ? result.error.replaceAll('朋聊号', '原聊号') : '原聊服务暂时不可用。');
   }
-  if (!result) throw new Error('朋聊服务返回了无效数据。');
+  if (!result) throw new Error('原聊服务返回了无效数据。');
   return result as T;
 }
 

@@ -31,7 +31,7 @@ export default function ProfileScreen() {
       </View>
     </View>
     <SettingGroup>
-      <ListRow title="朋聊号" detail={formatHandle(user.username)} left={<Icon name="at-outline" />} onPress={() => edit('username')} />
+      <ListRow title="原聊号" detail={formatHandle(user.username)} left={<Icon name="at-outline" />} onPress={() => edit('username')} />
       <ListRow title="昵称" detail={user.name} left={<Icon name="person-outline" />} onPress={() => edit('name')} />
       <ListRow title="个性签名" detail={user.bio || '还没有个性签名'} left={<Icon name="chatbox-outline" />} onPress={() => edit('bio')} />
       <ListRow title="个人主页" left={<Icon name="person-circle-outline" />} separator={false}

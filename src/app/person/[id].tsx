@@ -87,7 +87,7 @@ function PersonScreen({ id }: { id: string }) {
             <View style={[styles.grow, local.metadata]}>
               <Text accessibilityRole="header" style={local.name}>{name}</Text>
               <Text style={styles.muted}>昵称：{person.name}</Text>
-              <Text selectable style={styles.muted}>朋聊号：{formatHandle(person.username)}</Text>
+              <Text selectable style={styles.muted}>原聊号：{formatHandle(person.username)}</Text>
             </View>
           </View>
           {!!person.bio && <Text style={styles.body}>{person.bio}</Text>}

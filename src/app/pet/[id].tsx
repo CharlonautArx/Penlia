@@ -9,7 +9,7 @@ import { useAppearance } from '../../components/appearance';
 import { GlassLayer } from '../../components/material';
 import { Avatar, Button, Empty, Icon, IconButton, Notice, Screen, Section, Sheet } from '../../components/ui';
 import { demoPortrait } from '../../demo/visuals';
-import { confirmName, emptyPet, energyMeal, petMood, proposeName } from '../../features/pet/model';
+import { confirmName, defaultPetName, emptyPet, energyMeal, petMood, proposeName } from '../../features/pet/model';
 import { Stage } from '../../features/pet/penlili/Stage';
 import { penliliPoses, type PenliliPose } from '../../features/pet/penlili/types';
 import { usePets } from '../../features/pet/store';
@@ -84,7 +84,7 @@ export default function PetScreen() {
       const accepted = await state.feed(id, randomUUID());
       if (accepted) {
         setFed(value => value + 1);
-        setFeedback('Penlili 收到了一团聊天能量');
+        setFeedback((pet.name ?? defaultPetName) + ' 收到了一团聊天能量');
       } else {
         setRejected(value => value + 1);
       }
@@ -108,12 +108,12 @@ export default function PetScreen() {
             funded={canFeed} fed={fed} rejected={rejected} pose={pose} onFeed={() => void feed()}
             onReady={setReady} onReaction={setReaction} />
           <View pointerEvents="none" style={local.wordMark}>
-            <Text style={local.brand}>penlili</Text>
+            <Text style={local.brand}>{defaultPetName}</Text>
           </View>
         </LinearGradient>
         <View style={local.heroCaption}>
           <View style={styles.grow}>
-            <Text accessibilityRole="header" style={local.name}>{pet.name ?? 'Penlili'}</Text>
+            <Text accessibilityRole="header" style={local.name}>{pet.name ?? defaultPetName}</Text>
             <Text style={styles.muted} accessibilityLiveRegion="polite">
               {reaction && reactions[reaction] ? reactions[reaction] : pet.name ? petMood(pet) : '等待你们一起起名'}
             </Text>
@@ -166,7 +166,7 @@ export default function PetScreen() {
       {pet.name && <Button label="模拟好友回复" variant="quiet" disabled={pet.waiting?.side !== 'mine'}
         onPress={() => state.simulateResponse?.(id, '收到啦，回头见面再接着聊 🌿')} />}
     </Sheet>}
-    {sheet === 'faces' && <Sheet title="看看 Penlili 的表情" onClose={() => setSheet(undefined)}>
+    {sheet === 'faces' && <Sheet title={`看看 ${pet.name ?? defaultPetName} 的表情`} onClose={() => setSheet(undefined)}>
       <View style={local.inline}>
         {Object.entries(penliliPoses).map(([key, label]) => <Pressable key={key} accessibilityRole="button"
           style={local.face} onPress={() => { setPose({ name: key as PenliliPose, at: Date.now() }); setSheet(undefined); }}>

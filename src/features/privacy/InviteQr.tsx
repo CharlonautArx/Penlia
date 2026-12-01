@@ -39,10 +39,10 @@ export const InviteQr = forwardRef<QrOutput, { code: string }>(({ code }, ref) =
           if (qr.isDark(y, x)) graphics.fillRect((x + 4) * pixel, (y + 4) * pixel, pixel, pixel);
         }
         const png = await new Promise<Blob>((resolve, reject) => canvas.toBlob((data) => data ? resolve(data) : reject(new Error('暂时无法生成图片。'))));
-        const file = new globalThis.File([png], 'Penlia-QR.png', { type: 'image/png' });
+        const file = new globalThis.File([png], 'Unia-QR.png', { type: 'image/png' });
         if (action === 'share') {
           if (!navigator.canShare?.({ files: [file] })) throw new Error('此浏览器无法分享图片，请先下载二维码。');
-          await navigator.share({ files: [file], title: '朋聊好友二维码' });
+          await navigator.share({ files: [file], title: '原聊好友二维码' });
           return;
         }
         const link = document.createElement('a');
@@ -54,7 +54,7 @@ export const InviteQr = forwardRef<QrOutput, { code: string }>(({ code }, ref) =
       }
       if (action === 'save' && (Platform.OS === 'ios' || (Platform.OS === 'android' && Number(Platform.Version) < 29))) {
         const permission = await requestPermissionsAsync(true);
-        if (!permission.granted) throw new Error('请允许朋聊将图片保存到相册。');
+        if (!permission.granted) throw new Error('请允许原聊将图片保存到相册。');
       }
       if (!svg.current) throw new Error('二维码还未生成，请重试。');
       const image = await new Promise<string>((resolve, reject) => {
@@ -65,21 +65,21 @@ export const InviteQr = forwardRef<QrOutput, { code: string }>(({ code }, ref) =
           else reject(new Error('暂时无法生成二维码图片。'));
         }, { width: exportSize, height: exportSize });
       });
-      const file = new File(Paths.cache, action === 'share' ? 'Penlia-QR-share.png' : 'Penlia-QR-' + Date.now() + '.png');
+      const file = new File(Paths.cache, action === 'share' ? 'Unia-QR-share.png' : 'Unia-QR-' + Date.now() + '.png');
       file.create({ overwrite: action === 'share' });
       try {
         file.write(image, { encoding: 'base64' });
         if (action === 'save') await Asset.create(file.uri);
         else {
           if (!await isAvailableAsync()) throw new Error('此设备暂时无法分享图片。');
-          await shareAsync(file.uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: '分享朋聊二维码' });
+          await shareAsync(file.uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: '分享原聊二维码' });
         }
       } finally {
         if (action === 'save' && file.exists) file.delete();
       }
     },
   }), [qr, size]);
-  return <View accessible accessibilityLabel="朋聊好友二维码" style={{ alignSelf: 'center', width: '100%', maxWidth: 240, aspectRatio: 1, backgroundColor: '#FFFFFF' }}>
+  return <View accessible accessibilityLabel="原聊好友二维码" style={{ alignSelf: 'center', width: '100%', maxWidth: 240, aspectRatio: 1, backgroundColor: '#FFFFFF' }}>
     <Svg ref={svg} width="100%" height="100%" viewBox={`0 0 ${size + 8} ${size + 8}`}>
       <Rect width={size + 8} height={size + 8} fill="white" />
       <Path d={path} fill="#17141D" />

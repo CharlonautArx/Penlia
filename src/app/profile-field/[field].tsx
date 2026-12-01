@@ -9,7 +9,7 @@ import { handlePattern, normalizeHandle } from '../../services/profile-model';
 import { useSession } from '../../services/session';
 import { styles } from '../../theme';
 
-const fields = { username: { label: '朋聊号', max: 24 }, name: { label: '昵称', max: 16 }, bio: { label: '个性签名', max: 60 } };
+const fields = { username: { label: '原聊号', max: 24 }, name: { label: '昵称', max: 16 }, bio: { label: '个性签名', max: 60 } };
 type ProfileField = keyof typeof fields;
 const back = () => router.canGoBack() ? router.back() : router.replace('/profile');
 
@@ -34,7 +34,7 @@ function Editor({ field, user }: { field: ProfileField; user: User }) {
   const changed = value !== user[field];
   async function save() {
     if (locked || lock.current || !changed) return;
-    if (handle && !handlePattern.test(value)) { setError('朋聊号须为 3–24 位字母、数字或下划线。'); return; }
+    if (handle && !handlePattern.test(value)) { setError('原聊号须为 3–24 位字母、数字或下划线。'); return; }
     lock.current = true; setBusy(true); setError('');
     try { await saveProfile({ [field]: value }); back(); }
     catch (failure) { setError(errorMessage(failure)); }
@@ -45,7 +45,7 @@ function Editor({ field, user }: { field: ProfileField; user: User }) {
       onChangeText={(input) => { setText(input); setError(''); }} editable={!busy && !locked} multiline={field === 'bio'}
       autoCapitalize={handle ? 'none' : undefined} autoCorrect={!handle} />
     {handle && <>
-      <Text style={styles.small}>朋聊号可在上次成功修改满一年后再次更换。</Text>
+      <Text style={styles.small}>原聊号可在上次成功修改满一年后再次更换。</Text>
       <Text style={styles.muted}>{locked && next ? '下次可修改：' + next.toLocaleString('zh-CN', { dateStyle: 'long', timeStyle: 'short' }) : '现在可以修改。'}</Text>
     </>}
     {!!error && <Notice>{error}</Notice>}

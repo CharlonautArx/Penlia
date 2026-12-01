@@ -623,7 +623,7 @@ export function offlineRequest(store: Rows, path: string, method: string, body: 
         || (current.scope === 'selected' && strings(current.memberIds).includes(self))) &&
         (current.expiresAt === null || String(current.expiresAt) > now()) ? current : null };
       if (id && id !== self) throw new Error('只能修改自己的状态。');
-      if (!remove && current?.expiresAt === null && body.expiresAt !== null) throw new Error('请更新朋聊后编辑这个长期状态。');
+      if (!remove && current?.expiresAt === null && body.expiresAt !== null) throw new Error('请更新原聊后编辑这个长期状态。');
       if (!remove && body.scope === 'selected' && !strings(body.memberIds).length) throw new Error('请选择可见好友。');
       if (remove) return current ? drop('status', current) : {};
       return save('status', { ...(current ?? { id: self }), ...body, emoji: body.emoji ?? '', ownerId: self, media: assetRefs(current?.media),
@@ -660,7 +660,7 @@ export function offlineRequest(store: Rows, path: string, method: string, body: 
   if (root === 'p3') {
     if (area === 'spaces') {
       if (!id && get) return { spaces: rows('worlds').filter((row) => row.kind === query.get('kind') && row.state !== 'left'), next: null };
-      if (!id) return save('worlds', add(body, { ...owner, scene: 'garden', petName: '小小', greetedAt: null,
+      if (!id) return save('worlds', add(body, { ...owner, scene: 'garden', petName: 'Ulu', greetedAt: null,
         revision: 1, rosterVersion: 1, members: [...members([self]), ...newMembers()] }));
       const space = requireRow('worlds');
       if (!action && get) return { space, ...people(space) };

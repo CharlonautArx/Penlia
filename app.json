@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "朋聊",
+    "name": "原聊",
     "slug": "penlia",
     "version": "0.1.0",
     "scheme": "penlia",
@@ -47,7 +47,7 @@
       ],
       "expo-secure-store",
       "expo-video",
-      ["expo-audio", { "microphonePermission": "允许朋聊在按住聊天输入框时录制语音消息。", "recordAudioAndroid": true, "enableBackgroundRecording": false, "enableBackgroundPlayback": false }],
+      ["expo-audio", { "microphonePermission": "允许原聊在按住聊天输入框时录制语音消息。", "recordAudioAndroid": true, "enableBackgroundRecording": false, "enableBackgroundPlayback": false }],
       [
         "expo-build-properties",
         {
@@ -60,14 +60,14 @@
         "expo-image-picker",
         {
           "photosPermission": "允许选择用于头像、聊天、动态、日志和相册的照片。",
-          "cameraPermission": "允许朋聊扫描好友或群邀请二维码。",
-          "microphonePermission": "允许朋聊在按住聊天输入框时录制语音消息。"
+          "cameraPermission": "允许原聊扫描好友或群邀请二维码。",
+          "microphonePermission": "允许原聊在按住聊天输入框时录制语音消息。"
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "在你确认发送位置前，允许朋聊获取一次当前位置。",
+          "locationWhenInUsePermission": "在你确认发送位置前，允许原聊获取一次当前位置。",
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": false

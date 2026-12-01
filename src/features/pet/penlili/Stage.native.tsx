@@ -72,7 +72,7 @@ export function Stage(props: PenliliStageProps) {
 
   return <View style={StyleSheet.absoluteFill}>
     {source && !failure && <WebView<NoAdditionalWebViewProps> ref={web} key={attempt} source={source} containerStyle={surface.transparent}
-      style={surface.transparent} accessibilityLabel={ready ? 'Penlili 三维互动区' : '正在加载小宠物'}
+      style={surface.transparent} accessibilityLabel={ready ? 'Ulu 三维互动区' : '正在加载小宠物'}
       scrollEnabled={false} nestedScrollEnabled overScrollMode="never"
       javaScriptEnabled domStorageEnabled={false} cacheEnabled={false} sharedCookiesEnabled={false}
       allowFileAccess allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false}
