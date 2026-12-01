@@ -1,0 +1,92 @@
+import re
+import shlex
+import subprocess
+import time
+from pathlib import Path
+from xml.etree import ElementTree as XML
+
+PACKAGE='app.penlia.mobile.liquidglass.penlili'
+out=Path('evidence')
+out.mkdir(exist_ok=True)
+
+def adb(*args):
+    return subprocess.check_output(['adb',*map(str,args)], timeout=45)
+
+def shell(*args):
+    return adb('shell',shlex.join(map(str,args))).decode(errors='replace')
+
+def shot(name):
+    (out/(name+'.png')).write_bytes(adb('exec-out','screencap','-p'))
+
+def find(label, tries=5, scroll=False):
+    for _ in range(tries):
+        shell('uiautomator','dump','/sdcard/review.xml')
+        nodes=list(XML.fromstring(adb('exec-out','cat','/sdcard/review.xml')).iter('node'))
+        for node in nodes:
+            if label in (node.get('text',''),node.get('content-desc','')) or node.get('content-desc','').startswith(label+'，'):
+                a,b,c,d=map(int,re.findall(r'\d+',node.get('bounds','')))
+                if c-a>4 and d-b>4:
+                    return ((a+c)//2,(b+d)//2)
+        if scroll:
+            shell('input','swipe',270,960,270,530,300)
+        else:
+            time.sleep(.4)
+    raise AssertionError((label, [n.get('text','') or n.get('content-desc','') for n in nodes][:65]))
+
+def tap(label, scroll=False):
+    shell('input','tap',*find(label,scroll=scroll))
+    time.sleep(.4)
+
+def start():
+    assert 'Status: ok' in shell('am','start','-W','-n',PACKAGE+'/.MainActivity')
+    find('搜索会话')
+
+def pet():
+    tap('小满')
+    tap('共同小宠物')
+    find('共同小宠物')
+
+try:
+    shell('wm','size','540x1200')
+    shell('wm','density','240')
+    shell('cmd','uimode','night','no')
+    assert 'Success' in adb('install','-g','old.apk').decode()
+    start()
+    pet()
+    find('pelili 三维互动区')
+    tap('喂食 · 4 点',scroll=True)
+    find('剩余聊天能量 14 点')
+    shot('01-previous-pet-name-and-balance')
+    shell('am','force-stop',PACKAGE)
+
+    assert 'Success' in adb('install','-r','new.apk').decode()
+    shell('input','keyevent','KEYCODE_HOME')
+    shell('input','swipe',270,1110,270,310,450)
+    find('原聊')
+    shot('02-unia-launcher')
+    tap('原聊')
+    find('搜索会话')
+    tap('好友')
+    find('搜索好友')
+    shot('03-unia-friend-search')
+    tap('我的')
+    shot('04-unia-account')
+    tap('聊天')
+    pet()
+    find('Ulu 三维互动区')
+    find('小澄')
+    find('剩余聊天能量 14 点',scroll=True)
+    shot('05-pet-data-preserved')
+    print('PASS Android cover install, launcher label, renamed views and preserved pet data',flush=True)
+
+    shell('am','force-stop',PACKAGE)
+    assert 'Success' in shell('pm','clear',PACKAGE)
+    start()
+    pet()
+    find('Ulu 三维互动区')
+    find('Ulu')
+    shot('06-ulu-default')
+    print('PASS clean Android install and Ulu default',flush=True)
+except Exception:
+    shot('failure')
+    raise
