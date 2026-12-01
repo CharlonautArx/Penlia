@@ -288,7 +288,7 @@ test('P1 HTTP integration on isolated PostgreSQL', async (t) => {
       assert.equal(detail.gathering.finalized, true);
       const event = ok(await p1(who, '/events')).events.find((event) =>
         event.kind === 'gathering_finalized' && event.subjectId === initial.gathering.id);
-      assert.equal(event.payload.startsAt, second.startsAt);
+      assert.equal(Date.parse(event.payload.startsAt), Date.parse(second.startsAt));
       assert.equal(event.payload.place, '河边剧场');
     }
     const chat = ok(await p1(b, '/gathering-chat/' + userId(a))).invitations.find((item) => item.gatheringId === initial.gathering.id);
