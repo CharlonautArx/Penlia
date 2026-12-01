@@ -1,0 +1,25 @@
+name: Summarize previous Android fixture validation
+on:
+  push:
+    branches: [codex/unia-gatherings-v34-evidence]
+permissions:
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 46682984972 --repo "$GITHUB_REPOSITORY" -n unia-gathering-android-evidence
+          printf '::notice title=Screenshots::%s\n' "$(find . -name '*.png' -printf '%f ' | sort)"
+          gh run view 46682984972 --repo "$GITHUB_REPOSITORY" --job 142769156532 --log > previous.log || true
+          python - <<'PY'
+          from pathlib import Path
+          relevant = [line for line in Path('previous.log').read_text().splitlines()
+            if 'AssertionError' in line or ('android-review.py' in line and ', line' in line) or 'ParseError' in line or 'length of the command' in line]
+          def note(title,text):
+            print('::notice title='+title+'::'+text.replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A')[:4000])
+          note('Android trace','\n'.join(relevant) or 'No matched log lines')
+          if Path('results.txt').exists(): note('Fixture state',Path('results.txt').read_text())
+          PY
