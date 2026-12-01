@@ -24,8 +24,16 @@ def shot(name):
     (out/(name+'.png')).write_bytes(adb('exec-out','screencap','-p'))
 
 def nodes():
-    shell('uiautomator','dump','/sdcard/qa.xml')
-    return list(XML.fromstring(adb('exec-out','cat','/sdcard/qa.xml')).iter('node'))
+    for attempt in range(3):
+        try:
+            subprocess.run(['adb', 'shell', 'uiautomator', 'dump', '--compressed', '/sdcard/qa.xml'],
+                check=True, timeout=12, capture_output=True)
+            return list(XML.fromstring(adb('exec-out', 'cat', '/sdcard/qa.xml')).iter('node'))
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, XML.ParseError):
+            if attempt == 2:
+                raise
+            subprocess.run(['adb', 'shell', 'pkill', '-f', 'uiautomator dump'], capture_output=True, timeout=5)
+            time.sleep(.5)
 
 def labels(current=None):
     return [n.get('text','') or n.get('content-desc','') for n in current if n.get('text') or n.get('content-desc')] if current is not None else labels(nodes())
@@ -98,13 +106,6 @@ try:
     find('一起')
     find('一键约局')
     shot('01-play-gathering-entrance')
-    tap('一起')
-    scroll_to('日常生活')
-    tap('小游戏',scroll=True)
-    find('小游戏')
-    shot('02-games')
-    back()
-    back()
     tap('一键约局')
     find('心愿共振')
     find('邀请与消息')
@@ -118,7 +119,7 @@ try:
     scroll_to('预计时长（分钟，可稍后确定）')
     absent('见面地点')
     shot('05-create-candidate')
-    back()
+    tap('返回')
     tap('周末到河边喝杯咖啡',scroll=True)
     scroll_to('该时间方便（候选）')
     absent('有兴趣','还没决定','这次不方便','确认选择')
@@ -140,19 +141,24 @@ try:
     shot('09-finalized-gathering')
     scroll_to('共享日历')
     shot('10-shared-calendar')
-    back()
-    tap('邀请与消息')
+    tap('返回')
+    tap('邀请与消息',scroll=True)
     find('约局时间已确定')
     shot('11-result-notification')
+    cold()
+    tap('玩乐')
+    tap('一起')
+    scroll_to('日常生活')
+    tap('小游戏',scroll=True)
+    find('小游戏')
+    shot('02-games')
     note('PASS API 35 x86_64 Android, offline v33 → v34 update retains preexisting chat')
     note('PASS play and games navigation, gallery form, two-way ballot selector, single submission, tally, host finalization, calendar and notification')
-except Exception:
+except Exception as error:
+    print('::error title=Android test step failed::'+repr(error).replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A')[:3200], flush=True)
     try:
         shot('failure')
-        note(str(labels()))
-        import traceback
-        diagnostic = traceback.format_exc().splitlines()[-1] + ' | Visible: ' + str(labels())
-        print('::error title=Android test step failed::'+diagnostic.replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A')[:3400])
+        note(repr(error) + '\n' + str(labels()))
     except Exception:
         pass
     raise

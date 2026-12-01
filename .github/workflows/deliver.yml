@@ -62,39 +62,3 @@ jobs:
           name: unia-gathering-android-evidence
           path: evidence/
           retention-days: 30
-  release:
-    needs: [android-review]
-    if: github.repository == 'CharlonautArx/Penlia'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - name: Publish the verified signed ARM64 APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag=unia-gathering-preview-v34
-          digest=7313f08d7d0fbfda72b61b91b157817c3cd7e6dbad40b15e310b73b05b3d9153
-          printf '%s  unia-arm64.apk\n' "$digest" | sha256sum --check
-          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target 2ed01ec84291e9f6f09c31c0a59aec4df97571f2 \
-            --draft --prerelease --latest=false --title '原聊 Unia · 一键约局体验版 v34' \
-            --notes 'ARM64 Android 体验版。包含匿名投票、最终时间确认及共享日历。本 APK 使用本机体验数据。' unia-arm64.apk
-          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets |
-            jq -e --arg digest "sha256:$digest" '(.assets|length)==1 and (.assets[0]|.name=="unia-arm64.apk" and .size==54910501 and .state=="uploaded" and .digest==$digest)'
-          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n unia-gathering-android-evidence -D captured
-          curl -fSsL -o "$RUNNER_TEMP/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
-          (
-            cd "$RUNNER_TEMP"
-            echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz' | sha256sum --check
-            tar -xzf gitleaks.tar.gz gitleaks
-          )
-          "$RUNNER_TEMP/gitleaks" dir --no-banner captured >/dev/null
-          gh release upload "$tag" -R "$GITHUB_REPOSITORY" captured/01-play-gathering-entrance.png \
-            captured/06-anonymous-ballot.png captured/08-ended-voting.png captured/10-shared-calendar.png \
-            captured/11-result-notification.png captured/results.txt
-          gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
