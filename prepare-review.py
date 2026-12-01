@@ -1,3 +1,4 @@
+from copy import copy
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -11,9 +12,9 @@ for edition, arm in [('before','previous.apk'),('after','unia-arm64.apk')]:
             name=entry.filename
             if package_resource(name) or name.startswith('META-INF/') and name.endswith(('.SF','.RSA','.DSA','.EC','MANIFEST.MF')):
                 continue
-            review.writestr(entry,native.read(entry))
+            review.writestr(copy(entry),native.read(entry))
         for entry in portable.infolist():
             if package_resource(entry.filename):
-                review.writestr(entry,portable.read(entry))
+                review.writestr(copy(entry),portable.read(entry))
         if edition=='after':
             Path('reference.jpg').write_bytes(portable.read('res/YP.jpg'))

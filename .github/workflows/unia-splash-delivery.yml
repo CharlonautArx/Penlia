@@ -4,29 +4,6 @@ on:
     branches: [codex/unia-splash-v33-delivery]
 permissions: {}
 jobs:
-  release:
-    if: github.repository == 'CharlonautArx/Penlia'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - name: Publish the signed ARM64 APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag=unia-splash-icon-preview-v33
-          digest=9944573b04d873e89e4364f178e5f70a85f674f5e84d02da66f555841f96ddb2
-          printf '%s  unia-arm64.apk\n' "$digest" | sha256sum --check
-          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target 8be4ba30fee9058914a098ca3e71c244191ddd53 \
-            --draft --prerelease --latest=false --title '原聊 Unia · 新启动图与桌面图标体验版' \
-            --notes 'Android ARM64，版本代码 33。定稿 Unia 启动图和放大后的桌面图标。沿用原包名及签名。' unia-arm64.apk
-          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets |
-            jq -e --arg digest "sha256:$digest" '(.assets|length)==1 and (.assets[0]|.name=="unia-arm64.apk" and .size==54910501 and .state=="uploaded" and .digest==$digest)'
-          gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
   android-review:
     if: github.repository == 'CharlonautArx/Penlia'
     runs-on: ubuntu-24.04
