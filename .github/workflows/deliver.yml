@@ -1,0 +1,102 @@
+name: Unia gathering v34 offline Android and release
+on:
+  push:
+    branches: [codex/unia-gatherings-v35-delivery]
+permissions: {}
+jobs:
+  android-review:
+    if: github.repository == 'CharlonautArx/Penlia'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '16111833'
+          packages: 'platform-tools build-tools;36.0.0'
+      - name: Prepare matching Android x86_64 apps using the two ARM packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 46280420938 -R "$GITHUB_REPOSITORY" -n penlili-x86_64 -D old
+          curl -fSsL https://github.com/CharlonautArx/Penlia/releases/download/unia-splash-icon-preview-v33/unia-arm64.apk -o previous.apk
+          echo '9944573b04d873e89e4364f178e5f70a85f674f5e84d02da66f555841f96ddb2  previous.apk' | sha256sum -c
+          /usr/bin/python3 prepare-review.py
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/review.keystore" -storepass android -keypass android \
+            -alias preview -keyalg RSA -keysize 2048 -validity 3 -dname 'CN=Emulator Test'
+          for edition in before after; do
+            "$tools/zipalign" -P 16 -f 4 "$edition-unsigned.apk" "$edition-aligned.apk"
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/review.keystore" --ks-pass pass:android --out "$edition.apk" "$edition-aligned.apk"
+            "$tools/aapt" dump badging "$edition.apk" | grep -Fx "native-code: 'x86_64'"
+          done
+      - name: Enable emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle --timeout=15
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          sudo chmod u+rw /dev/kvm
+      - name: Run gathering flow offline on Android
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          emulator-boot-timeout: 150
+          emulator-build: '16970787'
+          api-level: 35
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-skin -skin 540x1200 -memory 3072 -cores 4 -feature -Vulkan -noaudio -no-boot-anim -no-snapshot
+          script: /usr/bin/python3 android-review.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: unia-gathering-android-evidence
+          path: evidence/
+          retention-days: 30
+  release:
+    needs: [android-review]
+    if: always() && github.repository == 'CharlonautArx/Penlia' && (needs.android-review.result == 'success' || needs.android-review.result == 'failure')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Publish the verified ARM64 APK and available fixture screenshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=unia-gathering-preview-v35
+          digest=1d9e03a1ffef8658fe2b1df32eacfaafd9092d9b0a4e7f5aaf1e5850628c43af
+          printf '%s  unia-arm64.apk\n' "$digest" | sha256sum --check
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n unia-gathering-android-evidence -D captured
+          grep -q '^PASS matching entry widths and Android height ratio ' captured/results.txt
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target 2f124b1c94f9acc17fd53e17730fac9309cbed44 \
+            --draft --prerelease --latest=false --title '原聊 Unia · 一键约局体验版 v35' \
+            --notes 'Android ARM64，版本代码 35。一键约局、匿名投票和共享日历，修正窄屏入口布局。本 APK 使用本机体验数据。' unia-arm64.apk
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets |
+            jq -e --arg digest "sha256:$digest" '(.assets|length)==1 and (.assets[0]|.name=="unia-arm64.apk" and .size==54910501 and .state=="uploaded" and .digest==$digest)'
+          gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          curl -fSsL --retry 2 -o "$RUNNER_TEMP/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          (
+            cd "$RUNNER_TEMP"
+            echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz' | sha256sum --check
+            tar -xzf gitleaks.tar.gz gitleaks
+          )
+          rm -f captured/failure.png
+          "$RUNNER_TEMP/gitleaks" dir --no-banner captured >/dev/null
+          for image in captured/*.png; do
+            gh release upload "$tag" -R "$GITHUB_REPOSITORY" "$image"
+          done
