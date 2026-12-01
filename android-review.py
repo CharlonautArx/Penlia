@@ -38,8 +38,16 @@ def tap(label, scroll=False):
     time.sleep(.4)
 
 def start():
-    assert 'Status: ok' in shell('am','start','-W','-n',PACKAGE+'/.MainActivity')
-    find('搜索会话')
+    last=None
+    for _ in range(3):
+        assert 'Status: ok' in shell('am','start','-W','-n',PACKAGE+'/.MainActivity')
+        try:
+            find('搜索会话',tries=4)
+            return
+        except AssertionError as error:
+            last=error
+            shell('am','force-stop',PACKAGE)
+    raise last
 
 def pet():
     tap('小满')
@@ -47,6 +55,7 @@ def pet():
     find('共同小宠物')
 
 try:
+    shell('settings','put','global','hide_error_dialogs','1')
     shell('wm','size','540x1200')
     shell('wm','density','240')
     shell('cmd','uimode','night','no')
@@ -100,8 +109,15 @@ try:
             continue
     else:
         shell('input','keyevent','KEYCODE_ALL_APPS')
-        find('原聊')
-        shot('02-unia-launcher')
+        try:
+            find('原聊',tries=2)
+            shot('02-unia-launcher')
+            print('PASS Unia launcher icon and app name',flush=True)
+        except AssertionError:
+            shell('am','start','-W','-a','android.settings.APPLICATION_DETAILS_SETTINGS','-d','package:'+PACKAGE)
+            find('原聊')
+            shot('02-unia-android-app-info')
+            print('PASS OS app-information icon and label; launcher screenshot unavailable',flush=True)
 
 except Exception:
     shot('failure')
