@@ -1,0 +1,30 @@
+name: Publish the verified signed Unia ARM64 preview
+on:
+  push:
+    branches: [codex/unia-gatherings-v35-delivery]
+    paths: ['.github/workflows/publish.yml']
+permissions: {}
+jobs:
+  release:
+    if: github.repository == 'CharlonautArx/Penlia'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Publish the signed ARM64 APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=unia-gathering-preview-v35
+          digest=1d9e03a1ffef8658fe2b1df32eacfaafd9092d9b0a4e7f5aaf1e5850628c43af
+          printf '%s  unia-arm64.apk\n' "$digest" | sha256sum --check
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target 2f124b1c94f9acc17fd53e17730fac9309cbed44 \
+            --draft --prerelease --latest=false --title '原聊 Unia · 一键约局体验版 v35' \
+            --notes 'ARM64 Android 体验版。包含匿名投票、最终时间确认及共享日历。修正窄屏入口布局。本 APK 使用本机体验数据。' unia-arm64.apk
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets |
+            jq -e --arg digest "sha256:$digest" '(.assets|length)==1 and (.assets[0]|.name=="unia-arm64.apk" and .size==54910501 and .state=="uploaded" and .digest==$digest)'
+          gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false

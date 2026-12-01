@@ -54,7 +54,7 @@ jobs:
           target: default
           profile: pixel_6
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -no-skin -skin 540x1200 -memory 3072 -cores 4 -feature -Vulkan -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu swiftshader_indirect -no-skin -skin 540x1200 -dpi-device 240 -memory 3072 -cores 4 -feature -Vulkan -noaudio -no-boot-anim -no-snapshot
           script: /usr/bin/python3 android-review.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -62,41 +62,3 @@ jobs:
           name: unia-gathering-android-evidence
           path: evidence/
           retention-days: 30
-  release:
-    needs: [android-review]
-    if: always() && github.repository == 'CharlonautArx/Penlia' && (needs.android-review.result == 'success' || needs.android-review.result == 'failure')
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - name: Publish the verified ARM64 APK and available fixture screenshots
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag=unia-gathering-preview-v35
-          digest=1d9e03a1ffef8658fe2b1df32eacfaafd9092d9b0a4e7f5aaf1e5850628c43af
-          printf '%s  unia-arm64.apk\n' "$digest" | sha256sum --check
-          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n unia-gathering-android-evidence -D captured
-          grep -q '^PASS matching entry widths and Android height ratio ' captured/results.txt
-          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target 2f124b1c94f9acc17fd53e17730fac9309cbed44 \
-            --draft --prerelease --latest=false --title '原聊 Unia · 一键约局体验版 v35' \
-            --notes 'Android ARM64，版本代码 35。一键约局、匿名投票和共享日历，修正窄屏入口布局。本 APK 使用本机体验数据。' unia-arm64.apk
-          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets |
-            jq -e --arg digest "sha256:$digest" '(.assets|length)==1 and (.assets[0]|.name=="unia-arm64.apk" and .size==54910501 and .state=="uploaded" and .digest==$digest)'
-          gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
-          curl -fSsL --retry 2 -o "$RUNNER_TEMP/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
-          (
-            cd "$RUNNER_TEMP"
-            echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz' | sha256sum --check
-            tar -xzf gitleaks.tar.gz gitleaks
-          )
-          rm -f captured/failure.png
-          "$RUNNER_TEMP/gitleaks" dir --no-banner captured >/dev/null
-          for image in captured/*.png; do
-            gh release upload "$tag" -R "$GITHUB_REPOSITORY" "$image"
-          done

@@ -26,13 +26,12 @@ def shot(name):
 def nodes():
     for attempt in range(3):
         try:
-            subprocess.run(['adb', 'shell', 'uiautomator', 'dump', '--compressed', '/sdcard/qa.xml'],
-                check=True, timeout=12, capture_output=True)
+            subprocess.run(['adb', 'shell', 'uiautomator', 'dump', '/sdcard/qa.xml'],
+                check=True, timeout=30, capture_output=True)
             return list(XML.fromstring(adb('exec-out', 'cat', '/sdcard/qa.xml')).iter('node'))
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, XML.ParseError):
             if attempt == 2:
                 raise
-            subprocess.run(['adb', 'shell', 'pkill', '-f', 'uiautomator dump'], capture_output=True, timeout=5)
             time.sleep(.5)
 
 def labels(current=None):
@@ -87,8 +86,6 @@ def ensure_votes():
     assert any(re.fullmatch(r'\d{4}/\d{2}/\d{2} \d{2}:\d{2}', label) for label in current),current
 
 try:
-    shell('wm','density','240')
-    shell('settings','put','system','font_scale','1.0')
     shell('cmd','connectivity','airplane-mode','enable')
     shell('svc','wifi','disable')
     assert shell('settings','get','global','airplane_mode_on').strip()=='1'
@@ -117,7 +114,7 @@ try:
     find('邀请与消息')
     shot('03-gathering-hub')
     tap('发起约局')
-    find('活动名称')
+    scroll_to('活动名称')
     absent('吃饭')
     shot('04-create-gathering')
     scroll_to('集合地点')
