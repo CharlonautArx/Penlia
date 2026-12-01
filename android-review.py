@@ -60,12 +60,7 @@ try:
     shell('am','force-stop',PACKAGE)
 
     assert 'Success' in adb('install','-r','new.apk').decode()
-    shell('input','keyevent','KEYCODE_HOME')
-    shell('input','swipe',270,1110,270,310,450)
-    find('原聊')
-    shot('02-unia-launcher')
-    tap('原聊')
-    find('搜索会话')
+    start()
     tap('好友')
     find('搜索好友')
     shot('03-unia-friend-search')
@@ -87,6 +82,27 @@ try:
     find('Ulu')
     shot('06-ulu-default')
     print('PASS clean Android install and Ulu default',flush=True)
+    shell('am','force-stop',PACKAGE)
+    home=('-a','android.intent.action.MAIN','-c','android.intent.category.HOME')
+    launcher=shell('cmd','package','resolve-activity','--brief',*home).strip().splitlines()[-1].split('/')[0]
+    shell('am','force-stop',launcher)
+    shell('am','start','-W',*home)
+    time.sleep(1)
+    for y in (1104,1020,975):
+        shell('input','swipe',270,y,270,300,450)
+        time.sleep(.9)
+        try:
+            find('原聊',tries=1)
+            shot('02-unia-launcher')
+            print('PASS Unia launcher icon and app name',flush=True)
+            break
+        except AssertionError:
+            continue
+    else:
+        shell('input','keyevent','KEYCODE_ALL_APPS')
+        find('原聊')
+        shot('02-unia-launcher')
+
 except Exception:
     shot('failure')
     raise
